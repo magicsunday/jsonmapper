@@ -81,7 +81,7 @@ parameters:
         # future genuinely-wrong $type passed to the same method in this file.
         -
             identifier: argument.type
-            message: '#^Parameter \#1 \$type of method MagicSunday\\JsonMapper\\Collection\\CollectionFactory\:\:fromCollectionType\(\) expects .+, Symfony\\Component\\TypeInfo\\Type\\CollectionType<Symfony\\Component\\TypeInfo\\Type\\GenericType<Symfony\\Component\\TypeInfo\\Type\\ObjectType<mixed>>> given\.$#'
+            message: '#^Parameter \#1 \$type of method MagicSunday\\JsonMapper\\Collection\\CollectionFactory\:\:fromCollectionType\(\) expects .+, Symfony\\Component\\TypeInfo\\Type\\CollectionType<Symfony\\Component\\TypeInfo\\Type\\GenericType<Symfony\\Component\\TypeInfo\\Type\\ObjectType<(mixed|object)>>> given\.$#'
             path: %currentWorkingDirectory%/tests/JsonMapper/Collection/CollectionFactoryTest.php
 
         # The empty name IS the test's purpose: it is what a lookup that found nothing produces -
@@ -139,6 +139,32 @@ parameters:
             identifier: property.phpDocType
             message: '#^PHPDoc type for property MagicSunday\\Test\\Classes\\WidenedArgumentBeforeRequiredArgumentDto\:\:\$age with type int\|string\|null is not subtype of native type int\|null\.$#'
             path: %currentWorkingDirectory%/tests/Classes/WidenedArgumentBeforeRequiredArgumentDto.php
+
+        # Newer releases of symfony/type-info make Type and ObjectType generic. The signatures here
+        # take any type or a class name that is only known at run time, so no argument can be named
+        # for them. Older releases are not generic and report none of these, hence reportUnmatched.
+        -
+            identifier: missingType.generics
+            message: '#generic class Symfony\\Component\\TypeInfo\\Type (but )?does not specify its types\: T$#'
+            reportUnmatched: false
+        -
+            identifier: generics.notSubtype
+            message: '#^Type (class-string|mixed) in generic type Symfony\\Component\\TypeInfo\\Type\\ObjectType<(class-string|mixed)> .+ is not subtype of template type T of object of class Symfony\\Component\\TypeInfo\\Type\\ObjectType\.$#'
+            reportUnmatched: false
+        -
+            identifier: argument.type
+            message: '#^Parameter \#\d \$\w+ of (static method Symfony\\Component\\TypeInfo\\Type<mixed>\:\:object\(\)|class Symfony\\Component\\TypeInfo\\Type\\ObjectType constructor) expects class-string<.+>(\|null)?, string given\.$#'
+            reportUnmatched: false
+        -
+            identifier: return.type
+            message: '#^Method MagicSunday\\JsonMapper\\Value\\Strategy\\CollectionValueConversionStrategy\:\:resolveFromClassAnnotation\(\) should return Symfony\\Component\\TypeInfo\\Type\\CollectionType<.+> but returns Symfony\\Component\\TypeInfo\\Type\\CollectionType<mixed>\.$#'
+            path: %currentWorkingDirectory%/src/JsonMapper/Value/Strategy/CollectionValueConversionStrategy.php
+            reportUnmatched: false
+        -
+            identifier: argument.unresolvableType
+            message: '#^Parameter \#1 \$objectOrClass of class ReflectionClass constructor contains unresolvable type\.$#'
+            path: %currentWorkingDirectory%/src/JsonMapper/Value/Strategy/DateTimeValueConversionStrategy.php
+            reportUnmatched: false
 
         # The missing type IS the fixture's purpose: a property with no type metadata at all is what
         # lets a value reach a natively typed constructor parameter unchecked. Typing it would delete

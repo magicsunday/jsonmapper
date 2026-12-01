@@ -155,7 +155,7 @@ final readonly class CollectionValueConversionStrategy implements ValueConversio
 
         $className = $type->getClassName();
 
-        if (($className === '') || !class_exists($className)) {
+        if (!class_exists($className)) {
             return false;
         }
 
