@@ -16,6 +16,7 @@ use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingError;
 use MagicSunday\Test\Classes\UnknownKeyDetail;
 use MagicSunday\Test\Classes\UnknownKeyListOfUnionHolder;
+use MagicSunday\Test\Classes\UnknownKeyNestedHolder;
 use MagicSunday\Test\Classes\UnknownKeyNullableHolder;
 use MagicSunday\Test\Classes\UnknownKeyPlainHolder;
 use MagicSunday\Test\Classes\UnknownKeyTwoListsHolder;
@@ -154,6 +155,29 @@ final class UnknownKeyBehindNullableTest extends TestCase
         self::assertInstanceOf(UnknownKeyWideMember::class, $member);
         self::assertSame(1, $member->extra);
         self::assertSame([], $result->getReport()->getErrors());
+    }
+
+    #[Test]
+    public function itJudgesTheOuterUnionAfterAnInnerUnionOfCompetingObjectsWasTried(): void
+    {
+        // The inner union competes for its key and so rejects a member for an unknown key. The outer
+        // union holds a single object, so the unknown key of that object, filed after the inner trial
+        // ended, must still leave it acceptable.
+        $result = $this->getJsonMapper(config: JsonMapperConfiguration::strict())->mapWithReport(
+            ['d' => ['d' => ['a' => 'x', 'extra' => 1], 'stray' => 1]],
+            UnknownKeyNestedHolder::class,
+        );
+
+        $holder = $result->getValue();
+
+        self::assertInstanceOf(UnknownKeyNestedHolder::class, $holder);
+        self::assertInstanceOf(UnknownKeyTwoObjectsHolder::class, $holder->d);
+        self::assertInstanceOf(UnknownKeyWideMember::class, $holder->d->d);
+
+        $errors = $result->getReport()->getErrors();
+
+        self::assertCount(1, $errors);
+        self::assertSame('$.d.stray', $errors[0]->getPath());
     }
 
     #[Test]
