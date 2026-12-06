@@ -15,9 +15,12 @@ use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingError;
 use MagicSunday\Test\Classes\UnknownKeyDetail;
+use MagicSunday\Test\Classes\UnknownKeyInnerWide;
 use MagicSunday\Test\Classes\UnknownKeyListOfUnionHolder;
 use MagicSunday\Test\Classes\UnknownKeyNestedHolder;
 use MagicSunday\Test\Classes\UnknownKeyNullableHolder;
+use MagicSunday\Test\Classes\UnknownKeyOuterHolder;
+use MagicSunday\Test\Classes\UnknownKeyOuterWide;
 use MagicSunday\Test\Classes\UnknownKeyPlainHolder;
 use MagicSunday\Test\Classes\UnknownKeyTwoListsHolder;
 use MagicSunday\Test\Classes\UnknownKeyTwoObjectsHolder;
@@ -178,6 +181,39 @@ final class UnknownKeyBehindNullableTest extends TestCase
 
         self::assertCount(1, $errors);
         self::assertSame('$.d.stray', $errors[0]->getPath());
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function errorCeilingProvider(): array
+    {
+        return [
+            'ceiling of one' => [1],
+            'ceiling of two' => [2],
+            'large ceiling'  => [100],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('errorCeilingProvider')]
+    public function itKeepsTheMemberThatDeclaresTheKeyWhateverTheErrorCeilingIs(int $ceiling): void
+    {
+        // The inner union holds a single object, but it sits below a union of competing objects.
+        // A failure that the full window refuses must be judged with the rule of the outer union.
+        $configuration = JsonMapperConfiguration::strict()->withMaxErrors($ceiling);
+
+        $result = $this->getJsonMapper(config: $configuration)->mapWithReport(
+            ['d' => ['n' => ['x' => [], 'extra' => 1]]],
+            UnknownKeyOuterHolder::class,
+        );
+
+        $holder = $result->getValue();
+
+        self::assertInstanceOf(UnknownKeyOuterHolder::class, $holder);
+        self::assertInstanceOf(UnknownKeyOuterWide::class, $holder->d);
+        self::assertInstanceOf(UnknownKeyInnerWide::class, $holder->d->n);
+        self::assertSame(1, $holder->d->n->extra);
     }
 
     #[Test]

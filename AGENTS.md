@@ -136,7 +136,8 @@ Guide for LLM-based assistants (Codex/Copilot/ChatGPT, etc.) working in this rep
   property, like the other failures recorded there, while an unknown key behind such a property is
   reported at its own path and keeps the member, as behind a plain property. A union of several
   object members still rejects a member for an unknown key, because the member that declares the
-  key must not lose to an earlier one that merely tolerates it.
+  key must not lose to an earlier one that merely tolerates it, and so does a union nested inside
+  such a member.
 * The write can fail after the conversion pipeline accepted the value, and it is guarded for that
   reason. Conversion runs against the type the resolver could DERIVE, which is not always the type
   the target declares: an intersection is modelled by neither PropertyInfo nor the reflection
