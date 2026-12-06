@@ -16,6 +16,7 @@ use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\MappingException;
 use MagicSunday\JsonMapper\Exception\MissingConstructorArgumentException;
 use MagicSunday\JsonMapper\Exception\MissingPropertyException;
+use MagicSunday\JsonMapper\Exception\UnknownPropertyException;
 
 use function array_key_exists;
 use function array_key_last;
@@ -147,7 +148,7 @@ final class MappingContext
     private int $trialRefused = 0;
 
     /**
-     * Number of those refusals that were something other than a missing property.
+     * Number of those refusals that were something other than a missing or an unknown property.
      */
     private int $trialRefusedFailures = 0;
 
@@ -335,7 +336,10 @@ final class MappingContext
             } else {
                 ++$this->trialRefused;
 
-                if (!$exception instanceof MissingPropertyException) {
+                if (
+                    !$exception instanceof MissingPropertyException
+                    && !$exception instanceof UnknownPropertyException
+                ) {
                     ++$this->trialRefusedFailures;
                 }
             }
@@ -769,7 +773,7 @@ final class MappingContext
     }
 
     /**
-     * Returns how many of the refused failures were not a missing property.
+     * Returns how many of the refused failures were not a missing or an unknown property.
      *
      * @internal
      *

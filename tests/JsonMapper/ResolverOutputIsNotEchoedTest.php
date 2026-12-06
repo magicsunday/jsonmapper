@@ -223,10 +223,10 @@ final class ResolverOutputIsNotEchoedTest extends TestCase
     }
 
     /**
-     * An unknown key behind a nullable property is folded into a mismatch of the declared class too.
+     * An unknown key behind a nullable property is reported as the unknown key it is, not as a mismatch.
      */
     #[Test]
-    public function anUnknownKeyBehindANullablePropertyNamesTheDeclaredClass(): void
+    public function anUnknownKeyBehindANullablePropertyIsReportedAsUnknown(): void
     {
         $result = $this->getJsonMapper(
             [Shape::class => static fn (): string => Circle::class],
@@ -236,11 +236,7 @@ final class ResolverOutputIsNotEchoedTest extends TestCase
         $errors = $result->getReport()->getErrors();
 
         self::assertCount(1, $errors);
-
-        $exception = $errors[0]->getException();
-
-        self::assertInstanceOf(TypeMismatchException::class, $exception);
-        self::assertSame(Shape::class, $exception->getExpectedType());
+        self::assertInstanceOf(UnknownPropertyException::class, $errors[0]->getException());
     }
 
     /**

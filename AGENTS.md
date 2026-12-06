@@ -130,8 +130,11 @@ Guide for LLM-based assistants (Codex/Copilot/ChatGPT, etc.) working in this rep
   records grow quadratically when the `maxErrors` ceiling is raised. The detection keys on the DECLARED
   property, so it covers `id`/`ID` and `user_id`/`userId` alike, and it does not touch the keys an
   `UnknownPropertyCollector` stores, which keep their original spellings. Inside a nullable or
-  union-typed object property the union trial judges the member on every recorded failure, so the
-  record surfaces as a type mismatch of that property, like every other failure recorded there.
+  union-typed object property the union trial judges the member on every recorded failure except a
+  missing or an unknown property, which say the payload lacks or carries a key and not that the
+  member has the wrong type. So the record surfaces as a type mismatch of that property, like the
+  other failures recorded there, while an unknown key is reported at its own path and keeps the
+  member, as behind a plain property.
 * The write can fail after the conversion pipeline accepted the value, and it is guarded for that
   reason. Conversion runs against the type the resolver could DERIVE, which is not always the type
   the target declares: an intersection is modelled by neither PropertyInfo nor the reflection

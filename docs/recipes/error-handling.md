@@ -322,6 +322,8 @@ report is the whole reason the method exists, so a configuration that made it th
 caller with no way to get one. What `strict()` still changes is the *content* of that report: it adds
 failures lenient mode would never raise, such as a missing or unknown property. It reports a missing
 property at any depth, including for an object reached through a nullable or union-typed property.
+An unknown property is judged the same way there. It is reported at its own path and the object is
+kept, exactly as behind a plain property, and it never makes a union member count as a type mismatch.
 Where a union offers several object types, a missing property does not decide which one is used.
 The first type whose types match the payload is used, and what it lacks is reported. That holds for a type
 whose properties are set after construction. A type with a required constructor argument is rejected

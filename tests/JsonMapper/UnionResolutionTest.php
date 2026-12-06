@@ -16,7 +16,7 @@ use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingContext;
 use MagicSunday\JsonMapper\Context\MappingError;
 use MagicSunday\JsonMapper\Exception\MissingPropertyException;
-use MagicSunday\JsonMapper\Exception\TypeMismatchException;
+use MagicSunday\JsonMapper\Exception\UnknownPropertyException;
 use MagicSunday\Test\Classes\NullableIntHolder;
 use MagicSunday\Test\Classes\TwoRequiredPropertiesDto;
 use MagicSunday\Test\Classes\TwoRequiredPropertiesHolder;
@@ -516,10 +516,10 @@ final class UnionResolutionTest extends TestCase
     }
 
     #[Test]
-    public function itStillRejectsAMemberForAnUnknownPropertyInStrictMode(): void
+    public function itKeepsAMemberThatCarriesAnUnknownPropertyInStrictMode(): void
     {
-        // Pins what strict mode never changed: an unknown key rejects the object member, so the
-        // value falls to the scalar member and the union-level mismatch is what gets reported.
+        // An unknown key says the payload carries something extra, not that the member has the
+        // wrong type, so the object member is kept and the key is reported at its own path.
         $result = $this->getJsonMapper(config: JsonMapperConfiguration::strict())->mapWithReport(
             ['dto' => ['first' => 'a', 'second' => 'b', 'extra' => 1]],
             UnionTwoRequiredPropertiesHolder::class,
@@ -528,13 +528,13 @@ final class UnionResolutionTest extends TestCase
         $errors = $result->getReport()->getErrors();
 
         self::assertSame(
-            ['$.dto'],
+            ['$.dto.extra'],
             array_map(
                 static fn (MappingError $error): string => $error->getPath(),
                 $errors,
             ),
         );
-        self::assertInstanceOf(TypeMismatchException::class, $errors[0]->getException());
+        self::assertInstanceOf(UnknownPropertyException::class, $errors[0]->getException());
     }
 
     #[Test]
