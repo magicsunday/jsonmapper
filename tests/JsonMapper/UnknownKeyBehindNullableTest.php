@@ -15,8 +15,10 @@ use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingError;
 use MagicSunday\Test\Classes\UnknownKeyDetail;
+use MagicSunday\Test\Classes\UnknownKeyListOfUnionHolder;
 use MagicSunday\Test\Classes\UnknownKeyNullableHolder;
 use MagicSunday\Test\Classes\UnknownKeyPlainHolder;
+use MagicSunday\Test\Classes\UnknownKeyTwoListsHolder;
 use MagicSunday\Test\Classes\UnknownKeyTwoObjectsHolder;
 use MagicSunday\Test\Classes\UnknownKeyUnionHolder;
 use MagicSunday\Test\Classes\UnknownKeyWideMember;
@@ -28,6 +30,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 use function array_map;
 use function get_object_vars;
+use function is_array;
 
 /**
  * An unknown key in a nested object is judged the same behind a plain, a nullable and a union property.
@@ -111,31 +114,45 @@ final class UnknownKeyBehindNullableTest extends TestCase
     }
 
     /**
-     * @return array<string, array{JsonMapperConfiguration}>
+     * @return array<string, array{class-string, array<string, mixed>, JsonMapperConfiguration}>
      */
-    public static function configurationProvider(): array
+    public static function competingMembersProvider(): array
     {
-        return [
-            'strict'  => [JsonMapperConfiguration::strict()],
-            'lenient' => [JsonMapperConfiguration::lenient()],
-        ];
+        $object = ['d' => ['a' => 'x', 'extra' => 1]];
+        $list   = ['d' => [['a' => 'x', 'extra' => 1]]];
+        $cases  = [];
+
+        foreach (['strict' => JsonMapperConfiguration::strict(), 'lenient' => JsonMapperConfiguration::lenient()] as $mode => $configuration) {
+            $cases['two objects, ' . $mode]   = [UnknownKeyTwoObjectsHolder::class, $object, $configuration];
+            $cases['two lists, ' . $mode]     = [UnknownKeyTwoListsHolder::class, $list, $configuration];
+            $cases['list of union, ' . $mode] = [UnknownKeyListOfUnionHolder::class, $list, $configuration];
+        }
+
+        return $cases;
     }
 
+    /**
+     * @param class-string         $className
+     * @param array<string, mixed> $payload
+     */
     #[Test]
-    #[DataProvider('configurationProvider')]
+    #[DataProvider('competingMembersProvider')]
     public function itKeepsTheMemberThatDeclaresTheKeyWhenSeveralObjectsCompete(
+        string $className,
+        array $payload,
         JsonMapperConfiguration $configuration,
     ): void {
-        $result = $this->getJsonMapper(config: $configuration)->mapWithReport(
-            ['d' => ['a' => 'x', 'extra' => 1]],
-            UnknownKeyTwoObjectsHolder::class,
-        );
+        $result = $this->getJsonMapper(config: $configuration)->mapWithReport($payload, $className);
 
         $holder = $result->getValue();
 
-        self::assertInstanceOf(UnknownKeyTwoObjectsHolder::class, $holder);
-        self::assertInstanceOf(UnknownKeyWideMember::class, $holder->d);
-        self::assertSame(1, $holder->d->extra);
+        self::assertInstanceOf($className, $holder);
+
+        $value  = get_object_vars($holder)['d'] ?? null;
+        $member = is_array($value) ? ($value[0] ?? null) : $value;
+
+        self::assertInstanceOf(UnknownKeyWideMember::class, $member);
+        self::assertSame(1, $member->extra);
         self::assertSame([], $result->getReport()->getErrors());
     }
 
