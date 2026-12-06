@@ -17,7 +17,9 @@ use MagicSunday\JsonMapper\Context\MappingError;
 use MagicSunday\Test\Classes\UnknownKeyDetail;
 use MagicSunday\Test\Classes\UnknownKeyNullableHolder;
 use MagicSunday\Test\Classes\UnknownKeyPlainHolder;
+use MagicSunday\Test\Classes\UnknownKeyTwoObjectsHolder;
 use MagicSunday\Test\Classes\UnknownKeyUnionHolder;
+use MagicSunday\Test\Classes\UnknownKeyWideMember;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
@@ -106,5 +108,54 @@ final class UnknownKeyBehindNullableTest extends TestCase
         self::assertInstanceOf(UnknownKeyDetail::class, $detail);
         self::assertSame('x', $detail->a);
         self::assertSame([], $result->getReport()->getErrors());
+    }
+
+    /**
+     * @return array<string, array{JsonMapperConfiguration}>
+     */
+    public static function configurationProvider(): array
+    {
+        return [
+            'strict'  => [JsonMapperConfiguration::strict()],
+            'lenient' => [JsonMapperConfiguration::lenient()],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('configurationProvider')]
+    public function itKeepsTheMemberThatDeclaresTheKeyWhenSeveralObjectsCompete(
+        JsonMapperConfiguration $configuration,
+    ): void {
+        $result = $this->getJsonMapper(config: $configuration)->mapWithReport(
+            ['d' => ['a' => 'x', 'extra' => 1]],
+            UnknownKeyTwoObjectsHolder::class,
+        );
+
+        $holder = $result->getValue();
+
+        self::assertInstanceOf(UnknownKeyTwoObjectsHolder::class, $holder);
+        self::assertInstanceOf(UnknownKeyWideMember::class, $holder->d);
+        self::assertSame(1, $holder->d->extra);
+        self::assertSame([], $result->getReport()->getErrors());
+    }
+
+    #[Test]
+    public function itKeepsTheObjectWhenTheTrialWindowRefusesTheUnknownKeys(): void
+    {
+        $result = $this->getJsonMapper(config: JsonMapperConfiguration::strict()->withMaxErrors(1))->mapWithReport(
+            ['d' => ['a' => 'x', 'first' => 1, 'second' => 2, 'third' => 3]],
+            UnknownKeyUnionHolder::class,
+        );
+
+        $holder = $result->getValue();
+
+        self::assertInstanceOf(UnknownKeyUnionHolder::class, $holder);
+        self::assertInstanceOf(UnknownKeyDetail::class, $holder->d);
+        self::assertSame('x', $holder->d->a);
+
+        $errors = $result->getReport()->getErrors();
+
+        self::assertCount(1, $errors);
+        self::assertSame('$.d.first', $errors[0]->getPath());
     }
 }

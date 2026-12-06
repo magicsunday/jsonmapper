@@ -1321,7 +1321,8 @@ final readonly class JsonMapper
         $lastException = null;
 
         // A candidate is accepted when converting the value against it records no failure other
-        // than a missing or an unknown property. That observation is only possible while errors
+        // than a missing property, or an unknown one in a union with a single object member, see
+        // MappingContext::isNeutralTrialFailure(). That observation is only possible while errors
         // are actually being recorded, so collection is forced on for the duration - otherwise a
         // caller who switched reporting off would get the first candidate every time, and the
         // declared type of the value would depend on an unrelated setting. What a rejected
@@ -1337,7 +1338,8 @@ final readonly class JsonMapper
         [$matched, $converted] = $context->withForcedErrorCollection(
             function (MappingContext $childContext) use ($json, $type, &$lastException): array {
                 return $this->resolveUnionCandidate($json, $type, $childContext, $lastException);
-            }
+            },
+            !$this->unionHasSeveralObjectMembers($type),
         );
 
         if ($matched) {
@@ -1373,9 +1375,10 @@ final readonly class JsonMapper
      *
      * A candidate is judged by whether converting against it recorded a failure, so the caller has
      * to run this with error collection forced on - see {@see MappingContext::withForcedErrorCollection()}.
-     * A missing or an unknown property does not reject a candidate: it says the payload lacks or
-     * carries something, not that the candidate has the wrong type. The first member that records
-     * nothing else is the one used, and the search stops there. Going on to look for a member that
+     * A missing property does not reject a candidate: it says the payload lacks something, not
+     * that the candidate has the wrong type. The same holds for an unknown property in a union
+     * with a single object member, where no other member competes for the key. The first member
+     * that records nothing else is the one used, and the search stops there. Going on to look for a member that
      * records nothing at all would convert the subtree of every later member as well, and with a
      * union nested in its own members that multiplies per level. Records produced by rejected
      * candidates are trimmed away again: they are internal attempts, not failures the caller asked
@@ -1426,7 +1429,7 @@ final readonly class JsonMapper
                 continue;
             }
 
-            if ($this->recordedMoreThanMissingOrUnknownProperties($context, $errorCount, $refusedFailure)) {
+            if ($this->recordedRejectingFailure($context, $errorCount, $refusedFailure)) {
                 $context->trimErrors($errorCount);
                 $context->restoreTrialRefusals($refusedCount, $refusedFailure);
 
@@ -1481,13 +1484,14 @@ final readonly class JsonMapper
     }
 
     /**
-     * Reports whether converting recorded a failure beyond a missing or an unknown property.
+     * Reports whether converting recorded a failure that rejects the candidate.
      *
      * Strict mode stays in force while candidates are tried, so an object that matches the value
-     * still records the required properties the payload left out and the keys it carries beyond
-     * the class. Those say nothing about whether the candidate is the right member of the union,
-     * which is decided on type failures alone, and they belong in the report of the mapping the
-     * caller asked for.
+     * still records the required properties the payload left out and, in a union with one object
+     * member, the keys it carries beyond the class. Those say nothing about whether the candidate
+     * is the right member of the union, which is decided on type failures alone, and they belong
+     * in the report of the mapping the caller asked for. See
+     * {@see MappingContext::isNeutralTrialFailure()} for what counts as neutral.
      *
      * A failure the full trial window refused to store counts as well: it was not kept, but it
      * happened, and a candidate that produced it is the wrong member.
@@ -1496,9 +1500,9 @@ final readonly class JsonMapper
      * @param int            $recordedAt      Number of records present before the conversion.
      * @param int            $refusedFailures Refused failures counted before the conversion.
      *
-     * @return bool TRUE when a record other than a missing or an unknown property was added.
+     * @return bool TRUE when a record that rejects the candidate was added.
      */
-    private function recordedMoreThanMissingOrUnknownProperties(
+    private function recordedRejectingFailure(
         MappingContext $context,
         int $recordedAt,
         int $refusedFailures,
@@ -1508,13 +1512,60 @@ final readonly class JsonMapper
         }
 
         foreach (array_slice($context->getErrorRecords(), $recordedAt) as $record) {
-            $exception = $record->getException();
-
-            if (
-                !$exception instanceof MissingPropertyException
-                && !$exception instanceof UnknownPropertyException
-            ) {
+            if (!$context->isNeutralTrialFailure($record->getException())) {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Reports whether more than one member of a union holds objects.
+     *
+     * With a single object member nothing competes for a payload key that member does not
+     * declare. With several, the member that declares the key must not lose to an earlier one
+     * that merely tolerates it, so an unknown property keeps rejecting a candidate there.
+     *
+     * @param UnionType<Type> $type Union whose members are counted
+     *
+     * @return bool TRUE when at least two members are objects or collections and unions of them
+     */
+    private function unionHasSeveralObjectMembers(UnionType $type): bool
+    {
+        $objectMembers = 0;
+
+        foreach ($type->getTypes() as $member) {
+            if ($this->holdsObjects($member)) {
+                ++$objectMembers;
+            }
+        }
+
+        return $objectMembers > 1;
+    }
+
+    /**
+     * Reports whether a type is an object or a collection or union that holds objects.
+     *
+     * @param Type $type Type to inspect
+     *
+     * @return bool TRUE when converting a value to it can build an object
+     */
+    private function holdsObjects(Type $type): bool
+    {
+        if ($type instanceof ObjectType) {
+            return true;
+        }
+
+        if ($type instanceof CollectionType) {
+            return $this->holdsObjects($type->getCollectionValueType());
+        }
+
+        if ($type instanceof UnionType) {
+            foreach ($type->getTypes() as $member) {
+                if ($this->holdsObjects($member)) {
+                    return true;
+                }
             }
         }
 
@@ -1556,7 +1607,7 @@ final readonly class JsonMapper
             // Where nothing is collected, nothing stays.
             $context->trimErrors($context->shouldCollectErrors() ? ($recordedBefore + 1) : $recordedBefore);
 
-            // An accepted member recorded nothing but missing or unknown properties, each with its exception.
+            // An accepted member recorded nothing but neutral failures, each with its exception.
             assert($first instanceof MappingException);
 
             throw $first;
