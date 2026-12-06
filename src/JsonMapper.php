@@ -1400,9 +1400,10 @@ final readonly class JsonMapper
         foreach ($this->orderUnionCandidatesByExactMatch($type, $json) as $candidate) {
             // A further member that descends the same payload meets the same limit, so trying it only
             // repeats the work, and with members that nest in each other the repeats multiply per
-            // level. A member that takes the payload as a scalar or as a collection of such goes on,
-            // it may accept what the others could not reach.
-            if (($depthFailure instanceof DepthLimitExceededException) && $this->descendsIntoPayload($candidate)) {
+            // level. A member that takes the payload as it is goes on, that is a scalar, a collection
+            // of such or an object that a registered type handler converts. It may accept what the
+            // others could not reach.
+            if (($depthFailure instanceof DepthLimitExceededException) && $this->descendsIntoPayload($candidate, $json)) {
                 continue;
             }
 
@@ -1452,25 +1453,27 @@ final readonly class JsonMapper
      * Reports whether a member of a union goes into the payload level by level.
      *
      * An object does, a collection does when its values do, and a union does when one of its members
-     * does. A scalar, an untyped array and a collection of such take what they are given as it is.
+     * does. A scalar, an untyped array and a collection of such take what they are given as it is,
+     * and so does an object that a registered type handler converts from the payload.
      *
-     * @param Type $candidate Member of a union
+     * @param Type  $candidate Member of a union
+     * @param mixed $json      Raw value the union is converted from
      *
      * @return bool TRUE when converting against it can meet the nesting depth limit
      */
-    private function descendsIntoPayload(Type $candidate): bool
+    private function descendsIntoPayload(Type $candidate, mixed $json): bool
     {
         if ($candidate instanceof ObjectType) {
-            return true;
+            return !$this->customTypeRegistry->supports($candidate, $json);
         }
 
         if ($candidate instanceof CollectionType) {
-            return $this->descendsIntoPayload($candidate->getCollectionValueType());
+            return $this->descendsIntoPayload($candidate->getCollectionValueType(), $json);
         }
 
         if ($candidate instanceof UnionType) {
             foreach ($candidate->getTypes() as $member) {
-                if ($this->descendsIntoPayload($member)) {
+                if ($this->descendsIntoPayload($member, $json)) {
                     return true;
                 }
             }
