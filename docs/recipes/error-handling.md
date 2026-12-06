@@ -205,9 +205,9 @@ a refused element escapes as a native error that names the class. Every other mi
 debug type of the payload value, so an object that the payload itself carries is named by its class.
 A failure raised while a resolved object is built or filled is about that object and names it, for
 example a missing constructor argument or an unknown key. A value refused by one of its properties
-is typed by that property. Behind a nullable property an unknown key or a refused value surfaces as
-a mismatch of the declared class instead, while a missing constructor argument still names the
-resolved class. Elements of a list mapped with an element class are typed with the class the
+is typed by that property. Behind a nullable property a refused value surfaces as a mismatch of the
+declared class instead, while an unknown key is reported at its own path and a missing constructor
+argument still names the resolved class. Elements of a list mapped with an element class are typed with the class the
 resolver produced for the whole list. So do not forward an exception that was raised below a
 class-mapped property into a response, and keep the others out of it too.
 
