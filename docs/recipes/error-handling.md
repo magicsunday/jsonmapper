@@ -323,7 +323,7 @@ caller with no way to get one. What `strict()` still changes is the *content* of
 failures lenient mode would never raise, such as a missing or unknown property. It reports a missing
 property at any depth, including for an object reached through a nullable or union-typed property.
 An unknown property behind a nullable property or a union with a single object type is judged the
-same way. It is reported at its own path and the object is kept, exactly as behind a plain property.
+same way, whether the other members are scalars, enums or date types. It is reported at its own path and the object is kept, exactly as behind a plain property.
 A union of several object types still skips a member that does not declare the key, so the member
 that does declare it is the one used.
 Where a union offers several object types, a missing property does not decide which one is used.

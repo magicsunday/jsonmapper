@@ -12,6 +12,8 @@ declare(strict_types=1);
 namespace MagicSunday;
 
 use Closure;
+use DateInterval;
+use DateTimeInterface;
 use DomainException;
 use InvalidArgumentException;
 use MagicSunday\JsonMapper\Collection\CollectionDocBlockTypeResolver;
@@ -79,10 +81,12 @@ use function array_values;
 use function assert;
 use function call_user_func_array;
 use function count;
+use function enum_exists;
 use function get_debug_type;
 use function get_object_vars;
 use function implode;
 use function in_array;
+use function is_a;
 use function is_array;
 use function is_callable;
 use function is_int;
@@ -1547,14 +1551,21 @@ final readonly class JsonMapper
     /**
      * Reports whether a type is an object or a collection or union that holds objects.
      *
+     * An enum and a date or interval class are objects, but they are built from a scalar and never
+     * take the keys of an array payload, so they cannot compete for an unknown key.
+     *
      * @param Type $type Type to inspect
      *
-     * @return bool TRUE when converting a value to it can build an object
+     * @return bool TRUE when converting a value to it can build an object from the keys of an array
      */
     private function holdsObjects(Type $type): bool
     {
         if ($type instanceof ObjectType) {
-            return true;
+            $className = $type->getClassName();
+
+            return !enum_exists($className)
+                && !is_a($className, DateTimeInterface::class, true)
+                && !is_a($className, DateInterval::class, true);
         }
 
         if ($type instanceof CollectionType) {

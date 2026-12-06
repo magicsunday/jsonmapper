@@ -131,8 +131,8 @@ Guide for LLM-based assistants (Codex/Copilot/ChatGPT, etc.) working in this rep
   property, so it covers `id`/`ID` and `user_id`/`userId` alike, and it does not touch the keys an
   `UnknownPropertyCollector` stores, which keep their original spellings. Inside a nullable or
   union-typed object property the union trial judges the member on every recorded failure except a
-  missing property, and an unknown property when the union holds a single object member, since
-  neither says the member has the wrong type. So the record surfaces as a type mismatch of that
+  missing property, and an unknown property when the union holds a single object member (an enum
+  or a date class is no object member here), since neither says the member has the wrong type. So the record surfaces as a type mismatch of that
   property, like the other failures recorded there, while an unknown key behind such a property is
   reported at its own path and keeps the member, as behind a plain property. A union of several
   object members still rejects a member for an unknown key, because the member that declares the
