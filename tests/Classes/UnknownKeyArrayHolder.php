@@ -12,13 +12,18 @@ declare(strict_types=1);
 namespace MagicSunday\Test\Classes;
 
 /**
- * Enum that a union can hold next to an object type.
+ * Holds a union of an object type and an untyped array that can take the same payload.
  *
  * @author  Rico Sonntag <mail@ricosonntag.de>
  * @license https://opensource.org/licenses/MIT
  * @link    https://github.com/magicsunday/jsonmapper/
  */
-enum UnknownKeyStatus: string
+final class UnknownKeyArrayHolder
 {
-    case Active = 'active';
+    /**
+     * Nested object or untyped array.
+     *
+     * @var UnknownKeyDetail|array<mixed>
+     */
+    public UnknownKeyDetail|array $d = [];
 }

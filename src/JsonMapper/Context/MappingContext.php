@@ -244,7 +244,7 @@ final class MappingContext
     {
         // A window inside another one only tolerates an unknown property when the enclosing window
         // does as well. Otherwise a failure refused by the inner window would be counted as neutral
-        // while the outer union, which has competing object members, must still reject on it.
+        // while the outer union, which has competing members, must still reject on it.
         $outerUnknownPropertyIsNeutral       = $this->trialUnknownPropertyIsNeutral;
         $this->trialUnknownPropertyIsNeutral = $unknownPropertyIsNeutral
             && (($this->trialCeiling === null) || $outerUnknownPropertyIsNeutral);
@@ -293,7 +293,7 @@ final class MappingContext
      *
      * A missing property says the payload lacks something, not that the candidate has the wrong
      * type. An unknown property says the same about a key the payload carries, but only where it
-     * cannot hide a better member: with several object members the one that declares the key
+     * cannot hide a better member: with competing members the one that declares the key
      * would lose to an earlier member that merely tolerates it, so the trial that was opened for
      * such a union does not count it as neutral. A trial nested inside one of those follows it.
      *

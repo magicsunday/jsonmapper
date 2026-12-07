@@ -15,8 +15,8 @@ Conversion is idempotent for any name that can be a PHP property identifier: run
 > later one is not, even when the first one's own value is rejected. A strict `map()` raises on it,
 > `mapWithReport()` lists it, and a lenient `map()` drops the record. Inside a nullable or
 > union-typed object property the record surfaces as a type mismatch of that property, like the
-> other failures recorded there, except a missing property and, behind a union with a single
-> object type, an unknown one.
+> other failures recorded there, except a missing property and, behind a union of one object type
+> with scalars and null only, an unknown one.
 >
 > A key you rejected or inspected *before* mapping (an exact-key denylist,
 > `unset($payload['role'])`, a validator reading `$payload['amount']`) still does **not** see the

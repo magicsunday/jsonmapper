@@ -12,8 +12,6 @@ declare(strict_types=1);
 namespace MagicSunday;
 
 use Closure;
-use DateInterval;
-use DateTimeInterface;
 use DomainException;
 use InvalidArgumentException;
 use MagicSunday\JsonMapper\Collection\CollectionDocBlockTypeResolver;
@@ -81,12 +79,10 @@ use function array_values;
 use function assert;
 use function call_user_func_array;
 use function count;
-use function enum_exists;
 use function get_debug_type;
 use function get_object_vars;
 use function implode;
 use function in_array;
-use function is_a;
 use function is_array;
 use function is_callable;
 use function is_int;
@@ -1325,7 +1321,7 @@ final readonly class JsonMapper
         $lastException = null;
 
         // A candidate is accepted when converting the value against it records no failure other
-        // than a missing property, or an unknown one in a union with a single object member, see
+        // than a missing property, or an unknown one in a union of one object with scalars, see
         // MappingContext::isNeutralTrialFailure(). That observation is only possible while errors
         // are actually being recorded, so collection is forced on for the duration - otherwise a
         // caller who switched reporting off would get the first candidate every time, and the
@@ -1343,7 +1339,7 @@ final readonly class JsonMapper
             function (MappingContext $childContext) use ($json, $type, &$lastException): array {
                 return $this->resolveUnionCandidate($json, $type, $childContext, $lastException);
             },
-            !$this->unionHasSeveralObjectMembers($type),
+            $this->unionIsObjectWithScalars($type),
         );
 
         if ($matched) {
@@ -1381,7 +1377,7 @@ final readonly class JsonMapper
      * to run this with error collection forced on - see {@see MappingContext::withForcedErrorCollection()}.
      * A missing property does not reject a candidate: it says the payload lacks something, not
      * that the candidate has the wrong type. The same holds for an unknown property in a union
-     * with a single object member, where no other member competes for the key. The first member
+     * of one object with scalars, where no other member competes for the key. The first member
      * that records nothing else is the one used, and the search stops there. Going on to look for a member that
      * records nothing at all would convert the subtree of every later member as well, and with a
      * union nested in its own members that multiplies per level. Records produced by rejected
@@ -1491,8 +1487,8 @@ final readonly class JsonMapper
      * Reports whether converting recorded a failure that rejects the candidate.
      *
      * Strict mode stays in force while candidates are tried, so an object that matches the value
-     * still records the required properties the payload left out and, in a union with one object
-     * member, the keys it carries beyond the class. Those say nothing about whether the candidate
+     * still records the required properties the payload left out and, in a union of one object with
+     * scalars, the keys it carries beyond the class. Those say nothing about whether the candidate
      * is the right member of the union, which is decided on type failures alone, and they belong
      * in the report of the mapping the caller asked for. See
      * {@see MappingContext::isNeutralTrialFailure()} for what counts as neutral.
@@ -1525,62 +1521,49 @@ final readonly class JsonMapper
     }
 
     /**
-     * Reports whether more than one member of a union holds objects.
+     * Reports whether a union is one object type next to scalars and null only.
      *
-     * With a single object member nothing competes for a payload key that member does not
-     * declare. With several, the member that declares the key must not lose to an earlier one
-     * that merely tolerates it, so an unknown property keeps rejecting a candidate there.
+     * Only then does nothing compete for the keys of an array payload, so an unknown key cannot
+     * hide a better member. Any other member that can take such a payload, another object type, a
+     * list, an untyped array or mixed, keeps the unknown key rejecting a candidate, and so does an
+     * enum or a date class, which is an object type here as well.
      *
-     * @param UnionType<Type> $type Union whose members are counted
+     * @param UnionType<Type> $type Union to inspect
      *
-     * @return bool TRUE when at least two members are objects or collections and unions of them
+     * @return bool TRUE when exactly one member is an object type and every other one a scalar or null
      */
-    private function unionHasSeveralObjectMembers(UnionType $type): bool
+    private function unionIsObjectWithScalars(UnionType $type): bool
     {
         $objectMembers = 0;
 
         foreach ($type->getTypes() as $member) {
-            if ($this->holdsObjects($member)) {
+            if ($member instanceof ObjectType) {
                 ++$objectMembers;
+
+                continue;
+            }
+
+            if (
+                !($member instanceof BuiltinType)
+                || !in_array(
+                    $member->getTypeIdentifier(),
+                    [
+                        TypeIdentifier::INT,
+                        TypeIdentifier::FLOAT,
+                        TypeIdentifier::STRING,
+                        TypeIdentifier::BOOL,
+                        TypeIdentifier::TRUE,
+                        TypeIdentifier::FALSE,
+                        TypeIdentifier::NULL,
+                    ],
+                    true,
+                )
+            ) {
+                return false;
             }
         }
 
-        return $objectMembers > 1;
-    }
-
-    /**
-     * Reports whether a type is an object or a collection or union that holds objects.
-     *
-     * An enum and a date or interval class are objects, but they are built from a scalar and never
-     * take the keys of an array payload, so they cannot compete for an unknown key.
-     *
-     * @param Type $type Type to inspect
-     *
-     * @return bool TRUE when converting a value to it can build an object from the keys of an array
-     */
-    private function holdsObjects(Type $type): bool
-    {
-        if ($type instanceof ObjectType) {
-            $className = $type->getClassName();
-
-            return !enum_exists($className)
-                && !is_a($className, DateTimeInterface::class, true)
-                && !is_a($className, DateInterval::class, true);
-        }
-
-        if ($type instanceof CollectionType) {
-            return $this->holdsObjects($type->getCollectionValueType());
-        }
-
-        if ($type instanceof UnionType) {
-            foreach ($type->getTypes() as $member) {
-                if ($this->holdsObjects($member)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        return $objectMembers === 1;
     }
 
     /**

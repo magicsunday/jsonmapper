@@ -322,10 +322,10 @@ report is the whole reason the method exists, so a configuration that made it th
 caller with no way to get one. What `strict()` still changes is the *content* of that report: it adds
 failures lenient mode would never raise, such as a missing or unknown property. It reports a missing
 property at any depth, including for an object reached through a nullable or union-typed property.
-An unknown property behind a nullable property or a union with a single object type is judged the
-same way, whether the other members are scalars, enums or date types. It is reported at its own path and the object is kept, exactly as behind a plain property.
-A union of several object types still skips a member that does not declare the key, so the member
-that does declare it is the one used.
+An unknown property behind a nullable property, or a union of one object type with scalars and null
+only, is judged the same way. It is reported at its own path and the object is kept, exactly as behind
+a plain property. Any other union skips a member that does not declare the key, so that a member that
+does declare it, or that takes the payload as it is, is the one used.
 Where a union offers several object types, a missing property does not decide which one is used.
 The first type whose types match the payload is used, and what it lacks is reported. That holds for a type
 whose properties are set after construction. A type with a required constructor argument is rejected

@@ -14,9 +14,8 @@ namespace MagicSunday\Test\JsonMapper;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingError;
-use MagicSunday\Test\Classes\UnknownKeyDateHolder;
+use MagicSunday\Test\Classes\UnknownKeyArrayHolder;
 use MagicSunday\Test\Classes\UnknownKeyDetail;
-use MagicSunday\Test\Classes\UnknownKeyEnumHolder;
 use MagicSunday\Test\Classes\UnknownKeyInnerWide;
 use MagicSunday\Test\Classes\UnknownKeyListOfUnionHolder;
 use MagicSunday\Test\Classes\UnknownKeyNestedHolder;
@@ -60,8 +59,6 @@ final class UnknownKeyBehindNullableTest extends TestCase
             'plain'    => [UnknownKeyPlainHolder::class],
             'nullable' => [UnknownKeyNullableHolder::class],
             'union'    => [UnknownKeyUnionHolder::class],
-            'enum'     => [UnknownKeyEnumHolder::class],
-            'date'     => [UnknownKeyDateHolder::class],
         ];
     }
 
@@ -218,6 +215,33 @@ final class UnknownKeyBehindNullableTest extends TestCase
         self::assertInstanceOf(UnknownKeyOuterWide::class, $holder->d);
         self::assertInstanceOf(UnknownKeyInnerWide::class, $holder->d->n);
         self::assertSame(1, $holder->d->n->extra);
+    }
+
+    #[Test]
+    #[DataProvider('ignoringAndReportingProvider')]
+    public function itKeepsTheArrayMemberThatCanTakeThePayloadAsItIs(JsonMapperConfiguration $configuration): void
+    {
+        $result = $this->getJsonMapper(config: $configuration)->mapWithReport(
+            ['d' => ['a' => 'x', 'extra' => 1]],
+            UnknownKeyArrayHolder::class,
+        );
+
+        $holder = $result->getValue();
+
+        self::assertInstanceOf(UnknownKeyArrayHolder::class, $holder);
+        self::assertSame(['a' => 'x', 'extra' => 1], $holder->d);
+        self::assertSame([], $result->getReport()->getErrors());
+    }
+
+    /**
+     * @return array<string, array{JsonMapperConfiguration}>
+     */
+    public static function ignoringAndReportingProvider(): array
+    {
+        return [
+            'strict'  => [JsonMapperConfiguration::strict()],
+            'lenient' => [JsonMapperConfiguration::lenient()],
+        ];
     }
 
     #[Test]
