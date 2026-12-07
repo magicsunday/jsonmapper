@@ -206,8 +206,9 @@ debug type of the payload value, so an object that the payload itself carries is
 A failure raised while a resolved object is built or filled is about that object and names it, for
 example a missing constructor argument or an unknown key. A value refused by one of its properties
 is typed by that property. Behind a nullable property a refused value surfaces as a mismatch of the
-declared class instead, while an unknown key is reported at its own path and a missing constructor
-argument still names the resolved class. Elements of a list mapped with an element class are typed with the class the
+declared class instead, while a missing constructor argument still names the resolved class. An unknown
+key is reported at its own path behind a nullable object property such as `?Foo`, and surfaces as a
+mismatch behind the other shapes described further below. Elements of a list mapped with an element class are typed with the class the
 resolver produced for the whole list. So do not forward an exception that was raised below a
 class-mapped property into a response, and keep the others out of it too.
 
@@ -322,10 +323,11 @@ report is the whole reason the method exists, so a configuration that made it th
 caller with no way to get one. What `strict()` still changes is the *content* of that report: it adds
 failures lenient mode would never raise, such as a missing or unknown property. It reports a missing
 property at any depth, including for an object reached through a nullable or union-typed property.
-An unknown property behind a nullable property, or a union of one object type with scalars and null
-only, is judged the same way. It is reported at its own path and the object is kept, exactly as behind
-a plain property. Any other union skips a member that does not declare the key, so that a member that
-does declare it, or that takes the payload as it is, is the one used.
+An unknown property behind a nullable object property such as `?Foo`, or a union of one object type
+with scalars and null only, is judged the same way. It is reported at its own path and the object is
+kept, as behind a plain property. Every other union rejects a member for an unknown key, a nullable list
+or collection included, and so does a union nested inside a member of such a union. A member that
+declares the key or takes the payload as it is is then used, and without one the value is a type mismatch.
 Where a union offers several object types, a missing property does not decide which one is used.
 The first type whose types match the payload is used, and what it lacks is reported. That holds for a type
 whose properties are set after construction. A type with a required constructor argument is rejected

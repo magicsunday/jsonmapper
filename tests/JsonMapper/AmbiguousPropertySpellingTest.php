@@ -89,9 +89,9 @@ final class AmbiguousPropertySpellingTest extends TestCase
     #[Test]
     public function itSurfacesTheCollisionAsATypeMismatchInsideANullableObject(): void
     {
-        // A nullable object property is mapped through the union trial, which judges the member on
-        // every recorded failure. The collision therefore reaches the report as a type mismatch of
-        // the property, the same way any other failure recorded inside that lane does.
+        // A nullable object property is mapped through the union trial, which rejects the member
+        // for this record. The collision therefore reaches the report as a type mismatch of the
+        // property.
         $result = $this->getJsonMapper()->mapWithReport(
             ['child' => ['id' => 1, 'ID' => 999]],
             AmbiguousSpellingNullableParent::class,

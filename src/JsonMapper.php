@@ -1371,15 +1371,13 @@ final readonly class JsonMapper
     /**
      * Tries the union's non-null members, an exact runtime-type match first and the rest in their
      * normalised order (see {@see orderUnionCandidatesByExactMatch()}), and returns the first that
-     * converts the value without recording any failure.
+     * converts the value without recording a failure that rejects it.
      *
-     * A candidate is judged by whether converting against it recorded a failure, so the caller has
+     * A candidate is judged by the failures that converting against it records, so the caller has
      * to run this with error collection forced on - see {@see MappingContext::withForcedErrorCollection()}.
-     * A missing property does not reject a candidate: it says the payload lacks something, not
-     * that the candidate has the wrong type. The same holds for an unknown property in a union
-     * of one object with scalars, where no other member competes for the key. The first member
-     * that records nothing else is the one used, and the search stops there. Going on to look for a member that
-     * records nothing at all would convert the subtree of every later member as well, and with a
+     * Which failures reject is decided by {@see MappingContext::isNeutralTrialFailure()}. The first
+     * member that records no rejecting failure is the one used, and the search stops there. Going on
+     * to look for a member that records nothing at all would convert the subtree of every later member as well, and with a
      * union nested in its own members that multiplies per level. Records produced by rejected
      * candidates are trimmed away again: they are internal attempts, not failures the caller asked
      * about.
@@ -1489,8 +1487,8 @@ final readonly class JsonMapper
      * Strict mode stays in force while candidates are tried, so an object that matches the value
      * still records the required properties the payload left out and, in a union of one object with
      * scalars, the keys it carries beyond the class. Those say nothing about whether the candidate
-     * is the right member of the union, which is decided on type failures alone, and they belong
-     * in the report of the mapping the caller asked for. See
+     * is the right member of the union, so they do not reject it, and they belong in the report of
+     * the mapping the caller asked for. See
      * {@see MappingContext::isNeutralTrialFailure()} for what counts as neutral.
      *
      * A failure the full trial window refused to store counts as well: it was not kept, but it
@@ -1523,10 +1521,9 @@ final readonly class JsonMapper
     /**
      * Reports whether a union is one object type next to scalars and null only.
      *
-     * Only then does nothing compete for the keys of an array payload, so an unknown key cannot
-     * hide a better member. Any other member that can take such a payload, another object type, a
-     * list, an untyped array or mixed, keeps the unknown key rejecting a candidate, and so does an
-     * enum or a date class, which is an object type here as well.
+     * Only such a union treats an unknown key as neutral. Every other shape keeps rejecting a
+     * candidate for it, which includes a list, an untyped array, mixed, a second object type, an
+     * enum and a date class.
      *
      * @param UnionType<Type> $type Union to inspect
      *
@@ -1595,8 +1592,8 @@ final readonly class JsonMapper
         $first = $context->getErrorRecords()[$recordedBefore]->getException();
 
         if ($context->shouldAbortOnError()) {
-            // The first record stays. The plain object path files the failure at the missing
-            // property before it raises, and the catch the exception reaches knows it already. A
+            // The first record stays. The plain object path files a failure at its own path before
+            // it raises, and the catch the exception reaches knows it already. A
             // plain run stops at the first failure, so the ones the trial collected behind it go.
             // Where nothing is collected, nothing stays.
             $context->trimErrors($context->shouldCollectErrors() ? ($recordedBefore + 1) : $recordedBefore);

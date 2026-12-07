@@ -135,9 +135,10 @@ Guide for LLM-based assistants (Codex/Copilot/ChatGPT, etc.) working in this rep
   null only, since neither says the member has the wrong type. So the record surfaces as a type
   mismatch of that property, like the other failures recorded there, while an unknown key behind
   such a property is reported at its own path and keeps the member, as behind a plain property.
-  Every other union rejects a member for an unknown key, because another member, an object, a
-  list, an untyped array, mixed, an enum or a date class, could take the payload, and so does a
-  union nested inside a member of such a union.
+  Every other union rejects a member for an unknown key, a nullable list or collection and a
+  union of an object type with an enum or a date class included, and so does a union nested inside a
+  member of such a union. Where another member could take the payload, an object, a list, an untyped
+  array or mixed, this keeps that member from being shadowed.
 * The write can fail after the conversion pipeline accepted the value, and it is guarded for that
   reason. Conversion runs against the type the resolver could DERIVE, which is not always the type
   the target declares: an intersection is modelled by neither PropertyInfo nor the reflection
