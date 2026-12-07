@@ -15,7 +15,10 @@ use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingError;
 use MagicSunday\Test\Classes\UnknownKeyArrayHolder;
+use MagicSunday\Test\Classes\UnknownKeyBoolHolder;
 use MagicSunday\Test\Classes\UnknownKeyDetail;
+use MagicSunday\Test\Classes\UnknownKeyFalseHolder;
+use MagicSunday\Test\Classes\UnknownKeyFloatHolder;
 use MagicSunday\Test\Classes\UnknownKeyInnerWide;
 use MagicSunday\Test\Classes\UnknownKeyListOfUnionHolder;
 use MagicSunday\Test\Classes\UnknownKeyNestedHolder;
@@ -23,6 +26,8 @@ use MagicSunday\Test\Classes\UnknownKeyNullableHolder;
 use MagicSunday\Test\Classes\UnknownKeyOuterHolder;
 use MagicSunday\Test\Classes\UnknownKeyOuterWide;
 use MagicSunday\Test\Classes\UnknownKeyPlainHolder;
+use MagicSunday\Test\Classes\UnknownKeyStringHolder;
+use MagicSunday\Test\Classes\UnknownKeyTrueHolder;
 use MagicSunday\Test\Classes\UnknownKeyTwoListsHolder;
 use MagicSunday\Test\Classes\UnknownKeyTwoObjectsHolder;
 use MagicSunday\Test\Classes\UnknownKeyUnionHolder;
@@ -59,6 +64,11 @@ final class UnknownKeyBehindNullableTest extends TestCase
             'plain'    => [UnknownKeyPlainHolder::class],
             'nullable' => [UnknownKeyNullableHolder::class],
             'union'    => [UnknownKeyUnionHolder::class],
+            'float'    => [UnknownKeyFloatHolder::class],
+            'string'   => [UnknownKeyStringHolder::class],
+            'bool'     => [UnknownKeyBoolHolder::class],
+            'false'    => [UnknownKeyFalseHolder::class],
+            'true'     => [UnknownKeyTrueHolder::class],
         ];
     }
 
