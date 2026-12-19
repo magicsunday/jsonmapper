@@ -1327,12 +1327,14 @@ final readonly class JsonMapper
         $lastException = null;
 
         // A candidate is accepted when converting the value against it records no failure other
-        // than a missing property. That observation is only possible while errors are actually
-        // being recorded, so collection is forced on for the duration - otherwise a caller who
-        // switched reporting off would get the first candidate every time, and the declared type
-        // of the value would depend on an unrelated setting. What a rejected candidate recorded is
-        // trimmed away again: these are internal attempts, not failures the caller asked about.
-        // What the accepted one recorded is kept, see releaseMatchedCandidateRecords().
+        // than a missing property, or an unknown one in a union of one object with scalars, see
+        // MappingContext::isNeutralTrialFailure(). That observation is only possible while errors
+        // are actually being recorded, so collection is forced on for the duration - otherwise a
+        // caller who switched reporting off would get the first candidate every time, and the
+        // declared type of the value would depend on an unrelated setting. What a rejected
+        // candidate recorded is trimmed away again: these are internal attempts, not failures the
+        // caller asked about. What the accepted one recorded is kept, see
+        // releaseMatchedCandidateRecords().
         $recordedBefore = $context->getErrorCount();
         $refusedBefore  = $context->getTrialRefusedCount();
 
@@ -1342,7 +1344,8 @@ final readonly class JsonMapper
         [$matched, $converted] = $context->withForcedErrorCollection(
             function (MappingContext $childContext) use ($json, $type, &$lastException): array {
                 return $this->resolveUnionCandidate($json, $type, $childContext, $lastException);
-            }
+            },
+            $this->unionIsObjectWithScalars($type),
         );
 
         if ($matched) {
@@ -1374,14 +1377,13 @@ final readonly class JsonMapper
     /**
      * Tries the union's non-null members, an exact runtime-type match first and the rest in their
      * normalised order (see {@see orderUnionCandidatesByExactMatch()}), and returns the first that
-     * converts the value without recording any failure.
+     * converts the value without recording a failure that rejects it.
      *
-     * A candidate is judged by whether converting against it recorded a failure, so the caller has
+     * A candidate is judged by the failures that converting against it records, so the caller has
      * to run this with error collection forced on - see {@see MappingContext::withForcedErrorCollection()}.
-     * A missing property is the one failure that does not reject a candidate: it says the payload
-     * lacks something, not that the candidate has the wrong type. The first member that records
-     * nothing else is the one used, and the search stops there. Going on to look for a member that
-     * records nothing at all would convert the subtree of every later member as well, and with a
+     * Which failures reject is decided by {@see MappingContext::isNeutralTrialFailure()}. The first
+     * member that records no rejecting failure is the one used, and the search stops there. Going on
+     * to look for a member that records nothing at all would convert the subtree of every later member as well, and with a
      * union nested in its own members that multiplies per level. Records produced by rejected
      * candidates are trimmed away again: they are internal attempts, not failures the caller asked
      * about.
@@ -1431,7 +1433,7 @@ final readonly class JsonMapper
                 continue;
             }
 
-            if ($this->recordedMoreThanMissingProperties($context, $errorCount, $refusedFailure)) {
+            if ($this->recordedRejectingFailure($context, $errorCount, $refusedFailure)) {
                 $context->trimErrors($errorCount);
                 $context->restoreTrialRefusals($refusedCount, $refusedFailure);
 
@@ -1486,12 +1488,14 @@ final readonly class JsonMapper
     }
 
     /**
-     * Reports whether converting recorded anything since the given count other than missing properties.
+     * Reports whether converting recorded a failure that rejects the candidate.
      *
      * Strict mode stays in force while candidates are tried, so an object that matches the value
-     * still records the required properties the payload left out. Those say nothing about whether
-     * the candidate is the right member of the union, which is decided on type failures alone, and
-     * they belong in the report of the mapping the caller asked for.
+     * still records the required properties the payload left out and, in a union of one object with
+     * scalars, the keys it carries beyond the class. Those say nothing about whether the candidate
+     * is the right member of the union, so they do not reject it, and they belong in the report of
+     * the mapping the caller asked for. See
+     * {@see MappingContext::isNeutralTrialFailure()} for what counts as neutral.
      *
      * A failure the full trial window refused to store counts as well: it was not kept, but it
      * happened, and a candidate that produced it is the wrong member.
@@ -1500,9 +1504,9 @@ final readonly class JsonMapper
      * @param int            $recordedAt      Number of records present before the conversion.
      * @param int            $refusedFailures Refused failures counted before the conversion.
      *
-     * @return bool TRUE when a record other than a missing property was added.
+     * @return bool TRUE when a record that rejects the candidate was added.
      */
-    private function recordedMoreThanMissingProperties(
+    private function recordedRejectingFailure(
         MappingContext $context,
         int $recordedAt,
         int $refusedFailures,
@@ -1512,12 +1516,57 @@ final readonly class JsonMapper
         }
 
         foreach (array_slice($context->getErrorRecords(), $recordedAt) as $record) {
-            if (!$record->getException() instanceof MissingPropertyException) {
+            if (!$context->isNeutralTrialFailure($record->getException())) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Reports whether a union is one object type next to scalars and null only.
+     *
+     * Only such a union treats an unknown key as neutral. Every other shape keeps rejecting a
+     * candidate for it, which includes a list, an untyped array, mixed, a second object type, an
+     * enum and a date class.
+     *
+     * @param UnionType<Type> $type Union to inspect
+     *
+     * @return bool TRUE when exactly one member is an object type and every other one a scalar or null
+     */
+    private function unionIsObjectWithScalars(UnionType $type): bool
+    {
+        $objectMembers = 0;
+
+        foreach ($type->getTypes() as $member) {
+            if ($member instanceof ObjectType) {
+                ++$objectMembers;
+
+                continue;
+            }
+
+            if (
+                !($member instanceof BuiltinType)
+                || !in_array(
+                    $member->getTypeIdentifier(),
+                    [
+                        TypeIdentifier::INT,
+                        TypeIdentifier::FLOAT,
+                        TypeIdentifier::STRING,
+                        TypeIdentifier::BOOL,
+                        TypeIdentifier::TRUE,
+                        TypeIdentifier::FALSE,
+                        TypeIdentifier::NULL,
+                    ],
+                    true,
+                )
+            ) {
+                return false;
+            }
+        }
+
+        return $objectMembers === 1;
     }
 
     /**
@@ -1549,13 +1598,13 @@ final readonly class JsonMapper
         $first = $context->getErrorRecords()[$recordedBefore]->getException();
 
         if ($context->shouldAbortOnError()) {
-            // The first record stays. The plain object path files the failure at the missing
-            // property before it raises, and the catch the exception reaches knows it already. A
+            // The first record stays. The plain object path files a failure at its own path before
+            // it raises, and the catch the exception reaches knows it already. A
             // plain run stops at the first failure, so the ones the trial collected behind it go.
             // Where nothing is collected, nothing stays.
             $context->trimErrors($context->shouldCollectErrors() ? ($recordedBefore + 1) : $recordedBefore);
 
-            // An accepted member recorded nothing but missing properties, each with its exception.
+            // An accepted member recorded nothing but neutral failures, each with its exception.
             assert($first instanceof MappingException);
 
             throw $first;
