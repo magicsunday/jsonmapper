@@ -113,4 +113,26 @@ final class ClosureTypeHandlerTest extends TestCase
 
         self::assertSame('$', $seen);
     }
+
+    #[Test]
+    public function itUsesTheFirstRegisteredMatchingHandler(): void
+    {
+        $mapper = $this->getJsonMapper();
+
+        foreach (['registered first', 'registered second'] as $label) {
+            $mapper->addTypeHandler(new ClosureTypeHandler(Simple::class, static function () use ($label): Simple {
+                $simple         = new Simple();
+                $simple->string = $label;
+
+                return $simple;
+            }));
+        }
+
+        $result = $mapper->map(['simple' => ['string' => 'unconverted']], Base::class);
+        self::assertInstanceOf(Base::class, $result);
+
+        $properties = get_object_vars($result);
+        self::assertInstanceOf(Simple::class, $properties['simple']);
+        self::assertSame('registered first', $properties['simple']->string);
+    }
 }

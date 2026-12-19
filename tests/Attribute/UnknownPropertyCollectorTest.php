@@ -20,6 +20,7 @@ use MagicSunday\Test\Classes\UnknownPropertyCollectorDuplicateEntity;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorEntity;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorHiddenEntity;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorInvalidEntity;
+use MagicSunday\Test\Classes\UnknownPropertyCollectorNullableEntity;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorParent;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorStaticEntity;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorTypedEntity;
@@ -431,5 +432,19 @@ final class UnknownPropertyCollectorTest extends TestCase
             ['name' => 'Ada', 'unknownKey' => 'value'],
             UnknownPropertyCollectorStaticEntity::class,
         );
+    }
+
+    #[Test]
+    public function collectsUnknownKeysIntoANullableCollectorOnAMutableClass(): void
+    {
+        $mapper = $this->getJsonMapper();
+        $result = $mapper->map(['name' => 'Ada', 'age' => '36'], UnknownPropertyCollectorNullableEntity::class);
+        self::assertInstanceOf(UnknownPropertyCollectorNullableEntity::class, $result);
+        self::assertSame('Ada', $result->name);
+        self::assertSame(['age' => '36'], $result->extra);
+
+        $result = $mapper->map(['name' => 'Ada'], UnknownPropertyCollectorNullableEntity::class);
+        self::assertInstanceOf(UnknownPropertyCollectorNullableEntity::class, $result);
+        self::assertNull($result->extra);
     }
 }

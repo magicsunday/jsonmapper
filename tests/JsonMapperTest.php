@@ -45,6 +45,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use stdClass;
 
+use function array_map;
 use function get_object_vars;
 use function is_array;
 use function is_string;
@@ -557,8 +558,11 @@ JSON
             );
 
         self::assertInstanceOf(MultidimensionalArray::class, $result);
+        self::assertCount(2, $result->persons);
         self::assertContainsOnlyInstancesOf(Person::class, $result->persons[0]);
         self::assertContainsOnlyInstancesOf(Person::class, $result->persons[1]);
+        self::assertSame(['John Doe 1', 'Jane Doe 1'], array_map(static fn (Person $person): string => $person->name, $result->persons[0]));
+        self::assertSame(['John Doe 2', 'Jane Doe 2'], array_map(static fn (Person $person): string => $person->name, $result->persons[1]));
     }
 
     /**
