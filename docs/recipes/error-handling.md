@@ -207,8 +207,10 @@ A failure raised while a resolved object is built or filled is about that object
 example a missing constructor argument or an unknown key. A value refused by one of its properties
 is typed by that property. Behind a nullable property an unknown key or a refused value surfaces as
 a mismatch of the declared class instead, while a missing constructor argument still names the
-resolved class. Elements of a list mapped with an element class are typed with the class the
-resolver produced for the whole list. So do not forward an exception that was raised below a
+resolved class. Each list element resolves against the class requested by the caller, once per
+element. The mapper does not run an element resolver on the whole list or chain a second resolver
+for the selected class. The collection wrapper, when specified, still resolves against the whole
+payload. Do not forward an exception that was raised below a
 class-mapped property into a response, and keep the others out of it too.
 
 The rule covers **every** exception the mapper raises, not only the `MappingException` hierarchy. A

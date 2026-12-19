@@ -243,6 +243,16 @@ final class ClassResolver
     }
 
     /**
+     * Validates an element declaration without running its payload-dependent resolver.
+     *
+     * @return class-string
+     */
+    public function assertDeclaredClass(string $className): string
+    {
+        return $this->assertClassString($className);
+    }
+
+    /**
      * Resolves the class name for the provided JSON payload.
      *
      * @param class-string   $className Base class name configured in the resolver map.

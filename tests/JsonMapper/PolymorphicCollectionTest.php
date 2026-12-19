@@ -14,12 +14,15 @@ namespace MagicSunday\Test\JsonMapper;
 use MagicSunday\JsonMapper;
 use MagicSunday\Test\Fixtures\EntryPoint\AbstractShape;
 use MagicSunday\Test\Fixtures\EntryPoint\Circle;
+use MagicSunday\Test\Fixtures\EntryPoint\Shape;
 use MagicSunday\Test\Fixtures\EntryPoint\ShapeCollection;
+use MagicSunday\Test\Fixtures\EntryPoint\ShapeHolder;
 use MagicSunday\Test\Fixtures\EntryPoint\Square;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Mapping a list onto an ABSTRACT element class is the ordinary way to consume a polymorphic API:
@@ -34,13 +37,11 @@ use PHPUnit\Framework\Attributes\Test;
 final class PolymorphicCollectionTest extends TestCase
 {
     /**
-     * Resolves each ELEMENT to its concrete subclass, and leaves the whole-list resolution the
-     * mapper does at the entry point on the abstract base - which is what the per-element lane
-     * below then re-resolves. A list carries no "kind" of its own, so it falls through to the base.
+     * Resolves each element to its concrete subclass.
      *
-     * @param mixed $value Whole list at the entry point, or one element per iteration
+     * @param mixed $value The payload of one element
      *
-     * @return class-string Concrete subclass for an element, the abstract base for the list
+     * @return class-string Concrete subclass for the element, or the declared base class
      */
     private static function discriminator(mixed $value): string
     {
@@ -94,5 +95,56 @@ final class PolymorphicCollectionTest extends TestCase
         self::assertCount(2, $result);
         self::assertContainsOnlyInstancesOf(AbstractShape::class, $result);
         self::assertInstanceOf(Square::class, $result[1]);
+    }
+
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function itResolvesEachElementOnceAgainstTheRequestedClass(bool $wrap): void
+    {
+        $rows = [
+            ['name' => 'round', 'radius' => 3],
+            ['name' => 'square', 'edge' => 4],
+        ];
+        $seen   = [];
+        $mapper = $this->getJsonMapper([
+            AbstractShape::class => static function (mixed $payload) use (&$seen): string {
+                $seen[] = $payload;
+
+                return is_array($payload) && isset($payload['edge']) ? Square::class : Circle::class;
+            },
+        ]);
+        $result = $mapper->map($rows, AbstractShape::class, $wrap ? ShapeCollection::class : null);
+
+        self::assertSame($rows, $seen);
+
+        if ($wrap) {
+            self::assertInstanceOf(ShapeCollection::class, $result);
+        } else {
+            self::assertIsArray($result);
+        }
+
+        self::assertCount(2, $result);
+        self::assertInstanceOf(Circle::class, $result[0]);
+        self::assertInstanceOf(Square::class, $result[1]);
+    }
+
+    #[Test]
+    public function itDoesNotResolveTheSelectedClassAgainForANestedObject(): void
+    {
+        $calls  = 0;
+        $mapper = $this->getJsonMapper([
+            Shape::class  => Circle::class,
+            Circle::class => static function () use (&$calls): string {
+                ++$calls;
+
+                return Square::class;
+            },
+        ]);
+        $result = $mapper->map(['shape' => ['name' => 'round']], ShapeHolder::class);
+
+        self::assertInstanceOf(ShapeHolder::class, $result);
+        self::assertInstanceOf(Circle::class, $result->shape);
+        self::assertSame(0, $calls);
     }
 }
