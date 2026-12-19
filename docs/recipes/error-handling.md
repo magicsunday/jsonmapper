@@ -107,6 +107,9 @@ fail keeps as many records as the ceiling allows, each holding a trace as deep a
 worst case is the ceiling times the limit. A level is one step of a path, a property or a collection
 element, so the scalar at the end of a chain counts as well. A level beyond the limit is not mapped. It is refused with a `DepthLimitExceededException`,
 which a lenient run files in the report and a strict `map()` raises, and `getLimit()` names the limit.
+If the refused level is a collection entry, a report records that entry's path and the mapper
+continues with the values that are still within the limit. When the collection itself is already
+at the limit, all of its entries are one level deeper and the partial collection is empty.
 Inside a nullable or union-typed object property the failure is not relabelled a type mismatch of that
 property, unlike other failures recorded there. The limit does not bound the work of a union whose members
 nest in each other: a payload that no member accepts is tried against every member at every level, which

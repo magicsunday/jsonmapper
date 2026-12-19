@@ -17,6 +17,7 @@ use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingContext;
 use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\TypeMismatchException;
+use MagicSunday\Test\Classes\Base;
 use MagicSunday\Test\Classes\DepthBufferHolder;
 use MagicSunday\Test\Classes\DepthChainLink;
 use MagicSunday\Test\Classes\DepthChainNode;
@@ -111,6 +112,34 @@ final class NestingDepthLimitTest extends TestCase
         self::assertInstanceOf(DepthChainLink::class, $value);
         self::assertSame('link', $value->child->child->child->name);
         self::assertFalse(isset($value->child->child->child->child), 'The object that held the refused level is not kept.');
+    }
+
+    #[Test]
+    public function itReportsRefusedListEntriesWithoutLosingOtherProperties(): void
+    {
+        $result = $this->getJsonMapper(config: JsonMapperConfiguration::lenient()->withMaxDepth(1))
+            ->mapWithReport(
+                ['simpleArray' => [['name' => 'first'], ['name' => 'second']], 'name' => 'kept'],
+                Base::class,
+            );
+
+        $value = $result->getValue();
+        self::assertInstanceOf(Base::class, $value);
+        self::assertSame([], $value->simpleArray);
+        self::assertSame('kept', $value->name);
+
+        $errors = $result->getReport()->getErrors();
+        self::assertCount(2, $errors);
+
+        foreach (['$.simpleArray.0', '$.simpleArray.1'] as $index => $path) {
+            $error     = $errors[$index];
+            $exception = $error->getException();
+
+            self::assertInstanceOf(DepthLimitExceededException::class, $exception);
+            self::assertSame(1, $exception->getLimit());
+            self::assertSame($path, $exception->getPath());
+            self::assertSame($path, $error->getPath());
+        }
     }
 
     #[Test]

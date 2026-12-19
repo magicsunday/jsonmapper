@@ -130,28 +130,11 @@ final readonly class CollectionFactory
                 // for. The error is recorded here because the exception no longer travels up to
                 // the caller that would have recorded it.
                 //
-                // Recorded from INSIDE the element's path segment. A record takes its path from
-                // the context, and the context has already left the segment by the time this catch
-                // runs - so recording here filed every element failure under the collection
-                // instead of the element. The exception carried the correct path throughout, which
-                // is exactly why the discrepancy stayed invisible.
-                $context->withPathSegment(
-                    (string) $key,
-                    static function (MappingContext $elementContext) use ($exception): void {
-                        $elementContext->recordException($exception);
-                    },
-                );
+                // The catch has left the element path. Use its key only for the record; trying
+                // to enter the element again would repeat a depth refusal before the record is
+                // stored. Record before rethrowing so a strict run keeps the element location.
+                $context->recordException($exception, $key);
 
-                // NOT throwOrRecord(): this site records BEFORE raising, and the helper does the
-                // opposite. Routing it there loses the element's OWN record on an aborting run -
-                // silently, since the caller still gets its exception, and a deeper record written
-                // further inside the element can survive and make the report look complete. (The path is not the obstacle - withPathSegment() restores it in
-                // a finally, so a throw from inside the closure propagates cleanly. What the
-                // segment buys is that the record names the element rather than the collection.)
-                //
-                // The rethrow reaches the property loop above, which skips the failure because the
-                // latest record was made from it. It still has to be limited to a run that aborts,
-                // otherwise the caller loses the rejected element's valid siblings.
                 if ($context->shouldAbortOnError()) {
                     throw $exception;
                 }
