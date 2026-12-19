@@ -198,7 +198,7 @@ final class TypeResolverTest extends TestCase
             1,
             array_filter(
                 $storedKeys,
-                static fn (string $key): bool => str_starts_with($key, 'jsonmapper.pt.v4.'),
+                static fn (string $key): bool => str_starts_with($key, 'jsonmapper.pt.v5.'),
             ),
             'Exactly one of them - the fresh entry - carries the schema-versioned prefix.',
         );

@@ -14,11 +14,14 @@ namespace MagicSunday\JsonMapper\Type;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Cache\InvalidArgumentException as CacheInvalidArgumentException;
 use ReflectionClass;
-use ReflectionException;
 use ReflectionNamedType;
+use ReflectionParameter;
 use ReflectionProperty;
+use ReflectionType;
 use ReflectionUnionType;
+use Symfony\Component\PropertyInfo\Extractor\ReflectionExtractor;
 use Symfony\Component\PropertyInfo\PropertyInfoExtractorInterface;
+use Symfony\Component\PropertyInfo\PropertyWriteInfo;
 use Symfony\Component\TypeInfo\Type;
 use Symfony\Component\TypeInfo\Type\BuiltinType;
 use Symfony\Component\TypeInfo\Type\CollectionType;
@@ -30,6 +33,7 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
 use function array_map;
 use function count;
 use function hash;
+use function in_array;
 use function strtolower;
 
 /**
@@ -42,7 +46,7 @@ final readonly class TypeResolver
      * so a persistent pool warmed by an earlier release stops serving entries that were resolved
      * under the old rules instead of silently withholding the new behaviour.
      */
-    private const string CACHE_SCHEMA_VERSION = 'v4';
+    private const string CACHE_SCHEMA_VERSION = 'v5';
 
     /**
      * Leading segment of every cache key, ending in a separating dot. The full key appends a hash
@@ -95,14 +99,21 @@ final readonly class TypeResolver
             return $cached;
         }
 
-        $type = $this->extractor->getType($className, $propertyName);
+        $type   = $this->extractor->getType($className, $propertyName);
+        $member = $this->findNativeMember($className, $propertyName);
 
-        if (!$type instanceof Type) {
-            $type = $this->resolveFromReflection($className, $propertyName);
+        if (!$type instanceof Type && $member !== null) {
+            $reflectionType = $member->getType();
+
+            // Do not change the mixed fallback for other undocumented accessor types.
+            if ($member instanceof ReflectionProperty || $this->isRelativeType($reflectionType, $member->getDeclaringClass() ?? new ReflectionClass($className))) {
+                $type = $this->resolveFromReflection($reflectionType);
+            }
         }
 
         if ($type instanceof Type) {
-            $type = $this->resolveRelativeNames($type, $this->declaringClassOf($className, $propertyName), $className);
+            $declaringClass = $member?->getDeclaringClass() ?? new ReflectionClass($className);
+            $type           = $this->resolveRelativeNames($type, $declaringClass, $className);
         }
 
         // A property without any type metadata must accept null, so the synthetic fallback is
@@ -116,21 +127,72 @@ final readonly class TypeResolver
     }
 
     /**
-     * Returns the class that declares the property, which the keywords for the own and the parent class
-     * refer to.
+     * Finds the native declaration or the parameter of the setter that writes an accessor-only property.
      *
-     * @param class-string $className    Class the property is read from
-     * @param string       $propertyName Name of the property
-     *
-     * @return ReflectionClass<object> Declaring class, or the class itself when the property is not declared
+     * @param class-string $className
      */
-    private function declaringClassOf(string $className, string $propertyName): ReflectionClass
+    private function findNativeMember(string $className, string $propertyName): ReflectionProperty|ReflectionParameter|null
     {
-        try {
-            return (new ReflectionProperty($className, $propertyName))->getDeclaringClass();
-        } catch (ReflectionException) {
-            return new ReflectionClass($className);
+        $class = new ReflectionClass($className);
+
+        if ($class->hasProperty($propertyName)) {
+            return $class->getProperty($propertyName);
         }
+
+        // Reflection does not expose a parent's private property on the child. Recover only
+        // relative declarations here; other inherited storage still follows the prior fallback.
+        for ($parent = $class->getParentClass(); $parent instanceof ReflectionClass; $parent = $parent->getParentClass()) {
+            if ($parent->hasProperty($propertyName)) {
+                $property = $parent->getProperty($propertyName);
+
+                if ($this->isRelativeType($property->getType(), $property->getDeclaringClass())) {
+                    return $property;
+                }
+
+                break;
+            }
+        }
+
+        // Use the same Symfony mutator discovery as the default PropertyAccessor. A magic
+        // write, an adder pair or a constructor parameter is not a native accessor declaration.
+        $writeInfo = (new ReflectionExtractor())->getWriteInfo($className, $propertyName, [
+            'enable_magic_methods_extraction' => ReflectionExtractor::DISALLOW_MAGIC_METHODS,
+            'enable_constructor_extraction'   => false,
+            'enable_adder_remover_extraction' => false,
+        ]);
+
+        if ($writeInfo?->getType() !== PropertyWriteInfo::TYPE_METHOD || !$class->hasMethod($writeInfo->getName())) {
+            return null;
+        }
+
+        return $class->getMethod($writeInfo->getName())->getParameters()[0] ?? null;
+    }
+
+    /** @param ReflectionClass<object> $declaringClass */
+    private function isRelativeType(?ReflectionType $type, ReflectionClass $declaringClass): bool
+    {
+        if ($type instanceof ReflectionUnionType) {
+            foreach ($type->getTypes() as $member) {
+                if ($this->isRelativeType($member, $declaringClass)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (!$type instanceof ReflectionNamedType) {
+            return false;
+        }
+
+        // Some PHP versions expose self and parent as their resolved class names. Treat
+        // the equivalent explicit names the same way rather than trying to recover spelling.
+        $name   = strtolower($type->getName());
+        $parent = $declaringClass->getParentClass();
+
+        return in_array($name, ['self', 'parent', 'static'], true)
+            || $name === strtolower($declaringClass->getName())
+            || ($parent instanceof ReflectionClass && $name === strtolower($parent->getName()));
     }
 
     /**
@@ -291,24 +353,9 @@ final readonly class TypeResolver
             . hash('xxh128', $className . self::CACHE_KEY_SEPARATOR . $propertyName);
     }
 
-    /**
-     * Falls back to native reflection when PropertyInfo does not expose metadata for a property.
-     *
-     * @param class-string $className    Declaring class inspected via reflection; invalid classes yield null.
-     * @param string       $propertyName Name of the property to inspect; missing properties short-circuit to null.
-     *
-     * @return Type|null Type derived from the reflected signature, including nullability, or null when no type hint exists.
-     */
-    private function resolveFromReflection(string $className, string $propertyName): ?Type
+    /** Translates a native property or setter type, including nullability. */
+    private function resolveFromReflection(?ReflectionType $reflectionType): ?Type
     {
-        try {
-            $property = new ReflectionProperty($className, $propertyName);
-        } catch (ReflectionException) {
-            return null;
-        }
-
-        $reflectionType = $property->getType();
-
         if ($reflectionType instanceof ReflectionNamedType) {
             return $this->createTypeFromNamedReflection($reflectionType);
         }
