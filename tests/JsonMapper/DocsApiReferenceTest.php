@@ -136,6 +136,7 @@ final class DocsApiReferenceTest extends TestCase
             JsonMapper::class . '::createWithDefaults',
             JsonMapper::class . '::addTypeHandler',
         ],
+        'docs/next-release.md' => [],
         // Prose only - it documents a name converter, not a call on one of the types above.
         'docs/recipes/custom-name-converter.md' => [],
         'docs/recipes/error-handling.md'        => [

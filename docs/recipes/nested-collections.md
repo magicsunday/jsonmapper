@@ -90,7 +90,7 @@ Each custom collection advertises its value type through the `@extends` PHPDoc a
 
 ## Where the element type may live
 
-A property typed with a collection class needs no generic docblock of its own — the class already
+A property typed with a collection class needs no generic docblock of its own if the class already
 says what it holds:
 
 ```php
@@ -107,8 +107,9 @@ Naming it on the property works too, and takes precedence:
 public TagCollection $tags;
 ```
 
-The annotation is what makes the class a collection. A container that declares none cannot be
-filled, and the mapper says so rather than failing obscurely:
+The interfaces identify the class as a collection. The annotation tells the mapper what type to
+use for its elements. If neither the property nor the class declares the element type, the mapper
+reports that it cannot fill the collection:
 
 ```
 Unable to resolve the element type for collection [App\TagBag]. Define an "@extends"
@@ -128,10 +129,10 @@ so a plain property typed as it maps its own fields as an ordinary object.
 
 A container does not have to extend `ArrayObject`. A class that keeps its elements in a declared
 property is recognised just the same, as long as it implements both `ArrayAccess` and `Traversable`
-and annotates what it yields. How it is filled then depends on its constructor. A container whose
-constructor takes no arguments — like the `TagBag` below, which declares none — is built empty and
-filled element by element through `offsetSet`, so a private storage array is no obstacle and no
-list-accepting constructor is needed. A container whose constructor declares a parameter is handed
+and has a declared element type. How it is filled then depends on its constructor. A container with
+no constructor or a constructor that takes no arguments is built empty and filled element by element
+through `offsetSet`. The `TagBag` below uses a private storage array and needs no list-accepting
+constructor. A container whose constructor declares a parameter is handed
 the whole list through that constructor instead, so a class that builds or validates from its
 elements keeps doing so:
 
