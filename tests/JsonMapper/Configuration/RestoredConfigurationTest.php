@@ -22,13 +22,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+use function array_fill_keys;
+use function array_intersect_key;
+
 /**
  * A configuration arrives from two directions, and they are held to different standards.
  *
  * A wither is a call the developer wrote, so a value it cannot use is a defect to raise on. An
  * array handed to fromArray() is restored state - a session, a cache entry, a config file - and
  * refusing to restore it would turn one stale key into a run that cannot start at all. It is
- * therefore sanitised to the same defaults an absent key would produce.
+ * therefore read permissively; unusable date and numeric settings fall back to their defaults.
  *
  * @internal
  */
@@ -36,6 +39,33 @@ use PHPUnit\Framework\TestCase;
 #[CoversNamespace('MagicSunday\JsonMapper')]
 final class RestoredConfigurationTest extends TestCase
 {
+    /** @return array<string, array{bool}> */
+    public static function nativeBooleanProvider(): array
+    {
+        return [
+            'enabled'  => [true],
+            'disabled' => [false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('nativeBooleanProvider')]
+    public function itRestoresNativeBooleanOptions(bool $enabled): void
+    {
+        $options = array_fill_keys([
+            'strictMode',
+            'collectErrors',
+            'emptyStringIsNull',
+            'ignoreUnknownProperties',
+            'treatNullAsEmptyCollection',
+            'allowScalarToObjectCasting',
+        ], $enabled);
+
+        $restored = JsonMapperConfiguration::fromArray($options);
+
+        self::assertSame($options, array_intersect_key($restored->toArray(), $options));
+    }
+
     /**
      * @return array<string, array{int|string|null}>
      */

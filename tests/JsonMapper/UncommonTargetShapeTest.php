@@ -15,13 +15,17 @@ use ArrayIterator;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\Test\Classes\Base;
+use MagicSunday\Test\Classes\BaseCollection;
 use MagicSunday\Test\Fixtures\Shapes\AccessorOnlyHolder;
 use MagicSunday\Test\Fixtures\Shapes\NullTypedHolder;
 use MagicSunday\Test\Fixtures\Shapes\VariadicConstructorHolder;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+
+use function array_keys;
 
 /**
  * Shapes a payload or a target can have that the common path never produces: a payload that is
@@ -38,9 +42,7 @@ final class UncommonTargetShapeTest extends TestCase
     #[Test]
     public function itMapsAPayloadThatIsTraversableRatherThanAnArray(): void
     {
-        // Callers do not only hand over json_decode() output. A Traversable is materialised once
-        // and mapped like any object payload, rather than being read as a scalar the target cannot
-        // be built from.
+        // Rewindable input iterators contribute their named entries as DTO property values.
         $result = $this->getJsonMapper()->map(
             new ArrayIterator(['name' => 'from an iterator']),
             Base::class,
@@ -48,6 +50,35 @@ final class UncommonTargetShapeTest extends TestCase
 
         self::assertInstanceOf(Base::class, $result);
         self::assertSame('from an iterator', $result->name);
+    }
+
+    /** @return array<string, array{class-string<Base>|null}> */
+    public static function collectionElementClassProvider(): array
+    {
+        return [
+            'explicit class' => [Base::class],
+            'inferred class' => [null],
+        ];
+    }
+
+    /** @param class-string<Base>|null $elementClass */
+    #[Test]
+    #[DataProvider('collectionElementClassProvider')]
+    public function itMapsKeyedEntriesFromARewindableCollectionPayload(?string $elementClass): void
+    {
+        $result = $this->getJsonMapper()->mapWithReport(
+            new ArrayIterator(['example' => ['name' => 'from a keyed iterator']]),
+            $elementClass,
+            BaseCollection::class,
+        );
+
+        $value = $result->getValue();
+        self::assertInstanceOf(BaseCollection::class, $value);
+        self::assertSame(['example'], array_keys($value->getArrayCopy()));
+        $entry = $value['example'];
+        self::assertInstanceOf(Base::class, $entry);
+        self::assertSame('from a keyed iterator', $entry->name);
+        self::assertFalse($result->getReport()->hasErrors());
     }
 
     #[Test]
