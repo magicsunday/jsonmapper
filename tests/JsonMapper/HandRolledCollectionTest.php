@@ -248,6 +248,7 @@ final class HandRolledCollectionTest extends TestCase
         // itself rather than be caught and re-labelled as a collection type mismatch, which would
         // bury the real defect.
         $this->expectException(TypeError::class);
+        $this->expectExceptionMessageMatches('/\AConstructor body defect, after the element list was received\.\z/');
 
         $this->getJsonMapper()->mapWithReport(
             ['tags' => [['name' => 'php'], ['name' => 'json']]],

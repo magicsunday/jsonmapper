@@ -153,6 +153,7 @@ existing property-assignment behaviour unchanged.
 ## 📚 Documentation
 
 * [API reference](docs/API.md)
+* [Unreleased changes](docs/next-release.md)
 * Recipes
   * [Manual instantiation](docs/recipes/manual-instantiation.md) — custom extractors, name converters, class maps, collection mapping
   * [Type converters and custom class maps](docs/recipes/type-converters.md) — custom type handlers, runtime class resolution
