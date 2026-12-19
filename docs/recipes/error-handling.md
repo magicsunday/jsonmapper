@@ -185,6 +185,7 @@ string parsed:
 |-----------|------------------------------|
 | `UnknownPropertyException` | `getPropertyName()`, `getClassName()` |
 | `AmbiguousPropertyException` | `getPropertyName()`, `getClassName()`, `getPayloadKeys()` |
+| `CollectorEntryCollisionException` | `getCollectorProperty()` |
 | `MissingPropertyException` | `getPropertyName()`, `getClassName()` |
 | `MissingConstructorArgumentException` | `getArgumentName()`, `getClassName()` |
 | `ReadonlyPropertyException` | `getPropertyName()`, `getClassName()` |

@@ -15,6 +15,7 @@ use FilesystemIterator;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Exception\AmbiguousPropertyException;
 use MagicSunday\JsonMapper\Exception\CollectionMappingException;
+use MagicSunday\JsonMapper\Exception\CollectorEntryCollisionException;
 use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\MappingException;
 use MagicSunday\JsonMapper\Exception\MissingConstructorArgumentException;
@@ -93,6 +94,7 @@ final class StructuredExceptionDataTest extends TestCase
         $unknown         = new UnknownPropertyException('$', 'name', Person::class);
         $mismatch        = new TypeMismatchException('$', 'int', 'string');
         $collection      = new CollectionMappingException('$', 'string');
+        $collision       = new CollectorEntryCollisionException('$.palette', 'extra');
         $ambiguous       = new AmbiguousPropertyException('$', 'id', Person::class, 'id', 'ID');
         $depth           = new DepthLimitExceededException('$.a.b', 1);
 
@@ -150,6 +152,13 @@ final class StructuredExceptionDataTest extends TestCase
                 [
                     'getPath'       => $collection->getPath(...),
                     'getActualType' => $collection->getActualType(...),
+                ],
+            ],
+            'collector entry collision' => [
+                $collision,
+                [
+                    'getPath'              => $collision->getPath(...),
+                    'getCollectorProperty' => $collision->getCollectorProperty(...),
                 ],
             ],
             'depth limit' => [
