@@ -19,6 +19,7 @@ use MagicSunday\Test\Fixtures\EntryPoint\Circle;
 use MagicSunday\Test\Fixtures\EntryPoint\CollectionPropertyHolder;
 use MagicSunday\Test\Fixtures\EntryPoint\Shape;
 use MagicSunday\Test\Fixtures\EntryPoint\ShapeHolder;
+use MagicSunday\Test\Fixtures\EntryPoint\Square;
 use MagicSunday\Test\Fixtures\Enum\SampleStatus;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -110,6 +111,31 @@ final class EntryPointClassValidationTest extends TestCase
         self::assertInstanceOf(Circle::class, $result);
         self::assertSame('round', $result->name);
         self::assertSame(3, $result->radius);
+    }
+
+    #[Test]
+    #[TestWith(['square'])]
+    #[TestWith(['Fixture\\Synthetic\\RejectedShape'])]
+    public function itEnforcesThePublicClassMapAllowlistWithoutEchoingThePayload(string $name): void
+    {
+        $mapper = $this->getJsonMapper()->addCustomClassMapEntry(
+            Shape::class,
+            static fn (mixed $payload): string => is_array($payload) && ($payload['name'] ?? null) === 'round'
+                ? Circle::class
+                : Square::class,
+            [Circle::class],
+        );
+
+        $accepted = $mapper->map(['name' => 'round'], Shape::class);
+        self::assertInstanceOf(Circle::class, $accepted);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessageMatches(
+            '/\A(?!.*' . preg_quote($name, '/') . ')(?!.*' . preg_quote(Square::class, '/')
+            . ').*allowed-target list/s'
+        );
+
+        $mapper->map(['name' => $name], Shape::class);
     }
 
     #[Test]
