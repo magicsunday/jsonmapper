@@ -17,12 +17,15 @@ use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Context\MappingContext;
 use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\TypeMismatchException;
+use MagicSunday\JsonMapper\Value\ClosureTypeHandler;
 use MagicSunday\Test\Classes\DepthBufferHolder;
 use MagicSunday\Test\Classes\DepthChainLink;
 use MagicSunday\Test\Classes\DepthChainNode;
 use MagicSunday\Test\Classes\DepthCollectionA;
 use MagicSunday\Test\Classes\DepthCollectionB;
 use MagicSunday\Test\Classes\DepthConstructorHolder;
+use MagicSunday\Test\Classes\DepthHandlerUnionHolder;
+use MagicSunday\Test\Classes\DepthMoney;
 use MagicSunday\Test\Classes\DepthMutualA;
 use MagicSunday\Test\Classes\DepthMutualB;
 use MagicSunday\Test\Classes\DepthProbeOuter;
@@ -168,6 +171,31 @@ final class NestingDepthLimitTest extends TestCase
 
         self::assertInstanceOf(DepthUnionHolder::class, $value);
         self::assertSame($payload['value'], $value->value);
+    }
+
+    #[Test]
+    public function itStillTriesAHandlerConvertedMemberAfterADepthFailure(): void
+    {
+        // The handler converts the payload without descending into it, so the depth failure of the
+        // deep member says nothing about it.
+        $payload = ['value' => ['amount' => '5', 'name' => 'x', 'child' => self::chain(5)]];
+
+        $result = $this->getJsonMapper(config: JsonMapperConfiguration::lenient()->withMaxDepth(3))
+            ->addTypeHandler(
+                new ClosureTypeHandler(
+                    DepthMoney::class,
+                    static fn (mixed $value): DepthMoney => new DepthMoney('handled'),
+                ),
+            )
+            ->mapWithReport($payload, DepthHandlerUnionHolder::class);
+
+        self::assertSame(0, $result->getReport()->getErrorCount());
+
+        $value = $result->getValue();
+
+        self::assertInstanceOf(DepthHandlerUnionHolder::class, $value);
+        self::assertInstanceOf(DepthMoney::class, $value->value);
+        self::assertSame('handled', $value->value->amount);
     }
 
     #[Test]
