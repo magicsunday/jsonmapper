@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace MagicSunday;
 
 use Closure;
+use DateTimeInterface;
 use DomainException;
 use InvalidArgumentException;
 use MagicSunday\JsonMapper\Collection\CollectionDocBlockTypeResolver;
@@ -53,6 +54,7 @@ use ReflectionMethod;
 use ReflectionParameter;
 use ReflectionProperty;
 use ReflectionType;
+use stdClass;
 use Symfony\Component\PropertyAccess\Exception\InvalidTypeException;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
@@ -227,7 +229,7 @@ final readonly class JsonMapper
             [new PhpDocExtractor()],
         );
 
-        return new self(
+        $mapper = new self(
             $extractor,
             PropertyAccess::createPropertyAccessor(),
             $nameConverter,
@@ -235,6 +237,12 @@ final readonly class JsonMapper
             $typeCache,
             $config ?? new JsonMapperConfiguration(),
         );
+
+        if (!$typeCache instanceof CacheItemPoolInterface && !$nameConverter instanceof PropertyNameConverterInterface) {
+            $mapper->classMetadataFactory->enableUnionShapeInspection();
+        }
+
+        return $mapper;
     }
 
     /**
@@ -752,7 +760,6 @@ final readonly class JsonMapper
         MappingContext $context,
     ): array {
         $properties           = $metadata->properties;
-        $replacePropertyMap   = $metadata->replaceMap;
         $collectorProperty    = $metadata->collectorProperty;
         $mappedProperties     = [];
         $collectedUnknown     = [];
@@ -760,7 +767,7 @@ final readonly class JsonMapper
         $appliedKeyByProperty = [];
 
         foreach ($source as $propertyName => $propertyValue) {
-            $normalizedProperty = $this->normalizePropertyName($propertyName, $replacePropertyMap);
+            $normalizedProperty = $this->normalizePropertyName($propertyName, $metadata);
             $pathSegment        = is_string($normalizedProperty) ? $normalizedProperty : (string) $propertyName;
 
             $context->withPathSegment($pathSegment, function (MappingContext $propertyContext) use (
@@ -772,44 +779,18 @@ final readonly class JsonMapper
                 &$convertedValues,
                 &$collectedUnknown,
                 &$appliedKeyByProperty,
-                $collectorProperty,
+                $metadata,
                 $properties,
             ): void {
-                // A key PHP canonicalises to an integer ("42") names no property, so it is unknown. A
-                // collector takes it under its integer key and the collected map stays a faithful
-                // copy of the payload. Without a collector it is skipped, as a list handed to a
-                // single object always was.
-                if (!is_string($normalizedProperty)) {
-                    if ($collectorProperty !== null) {
-                        $collectedUnknown[$propertyName] = $propertyValue;
-                    }
+                // Determine collection from the normalized name but retain the raw key and value.
+                // Numeric keys without a collector remain ignored.
+                if ($metadata->collectsKey($normalizedProperty)) {
+                    $collectedUnknown[$propertyName] = $propertyValue;
 
                     return;
                 }
 
-                // Divert a key that matches no declared property to the nominated collector rather
-                // than dropping or reporting it. The collector's own key is excluded explicitly (as
-                // well as through the membership check) so it is never collected into itself even
-                // when an extractor is configured not to expose the collector property.
-                //
-                // Whether the key is UNKNOWN is decided on the converted name - a snake_case key
-                // that camelises onto a declared property is not unknown. But what is STORED is the
-                // ORIGINAL payload key, so the collected map copies the unmapped part of the payload
-                // verbatim: rewriting a key that matches no property would silently change it. Both
-                // rewrite sources are bypassed - the name converter AND a ReplaceProperty alias,
-                // whose target is by definition not a declared property here either.
-                //
-                // is_string is a narrowing for the analyser, not a reachable branch: normalizePropertyName()
-                // returns a string exactly when it received one, so an int key already returned above.
-                if (
-                    ($collectorProperty !== null)
-                    && ($normalizedProperty !== $collectorProperty)
-                    && !in_array($normalizedProperty, $properties, true)
-                ) {
-                    if (is_string($propertyName)) {
-                        $collectedUnknown[$propertyName] = $propertyValue;
-                    }
-
+                if (!is_string($normalizedProperty)) {
                     return;
                 }
 
@@ -1405,7 +1386,7 @@ final readonly class JsonMapper
         $depthCountBefore = $context->getDepthFailureCount();
         $depthLastBefore  = $context->getLastDepthFailure();
 
-        foreach ($this->orderUnionCandidatesByExactMatch($type, $json) as $candidate) {
+        foreach ($this->preferCompleteUnionShapes($this->orderUnionCandidatesByExactMatch($type, $json), $json, $context) as $candidate) {
             // A further member that descends the same payload meets the same limit, so trying it only
             // repeats the work, and with members that nest in each other the repeats multiply per
             // level. A member that takes the payload as a scalar or as a collection of such goes on,
@@ -1651,6 +1632,72 @@ final readonly class JsonMapper
         }
 
         return [...$exactMatches, ...$coercionCandidates];
+    }
+
+    /**
+     * Prefers complete record shapes without converting, loading classes or invoking extensions.
+     *
+     * @param list<Type> $ordered Existing candidate order with exact scalar matches first.
+     *
+     * @return list<Type> Candidate order, keeping the previous order within each shape group.
+     */
+    private function preferCompleteUnionShapes(array $ordered, mixed $json, MappingContext $context): array
+    {
+        if (
+            !$context->isStrictMode()
+            || !$this->classMetadataFactory->canInspectUnionShapes()
+            || $this->classResolver->hasRegistrations()
+            || $this->customTypeRegistry->hasRegistrations()
+            || count($ordered) < 2
+            || (!is_array($json) && (!is_object($json) || $json::class !== stdClass::class))
+        ) {
+            return $ordered;
+        }
+
+        $source = is_array($json) ? $json : get_object_vars($json);
+
+        // Indexed payloads can be handled by the collection lane instead of a single object.
+        foreach ($source as $key => $_) {
+            if (is_int($key)) {
+                return $ordered;
+            }
+        }
+
+        $complete   = [];
+        $incomplete = [];
+
+        foreach ($ordered as $candidate) {
+            if (!$candidate instanceof ObjectType || !class_exists($candidate->getClassName(), false)) {
+                return $ordered;
+            }
+
+            $name  = $candidate->getClassName();
+            $class = new ReflectionClass($name);
+
+            if (!$class->isInstantiable() || $class->isInternal() || $class->implementsInterface(DateTimeInterface::class) || $class->implementsInterface(Traversable::class)) {
+                return $ordered;
+            }
+
+            try {
+                $supplied = $this->classMetadataFactory->forClass($name)
+                    ->requiredKeysArePresent($source, $context->shouldIgnoreUnknownProperties());
+            } catch (InvalidArgumentException) {
+                // Leave declaration errors to actual conversion, which may never try this member.
+                return $ordered;
+            }
+
+            if ($supplied === null) {
+                return $ordered;
+            }
+
+            if ($supplied) {
+                $complete[] = $candidate;
+            } else {
+                $incomplete[] = $candidate;
+            }
+        }
+
+        return [...$complete, ...$incomplete];
     }
 
     /**
@@ -1968,21 +2015,14 @@ final readonly class JsonMapper
     /**
      * Normalizes the property name using annotations and converters.
      *
-     * @param string|int            $propertyName       Property name taken from the source payload.
-     * @param array<string, string> $replacePropertyMap Map of alias names to their replacement counterparts.
+     * @param string|int    $propertyName Name taken from the source payload.
+     * @param ClassMetadata $metadata     The target class's declared aliases.
      *
      * @return string|int Normalized property name to use for mapping.
      */
-    private function normalizePropertyName(string|int $propertyName, array $replacePropertyMap): string|int
+    private function normalizePropertyName(string|int $propertyName, ClassMetadata $metadata): string|int
     {
-        $normalized = $propertyName;
-
-        if (
-            is_string($normalized)
-            && array_key_exists($normalized, $replacePropertyMap)
-        ) {
-            $normalized = $replacePropertyMap[$normalized];
-        }
+        $normalized = $metadata->replaceKey($propertyName);
 
         if (
             is_string($normalized)

@@ -60,6 +60,20 @@ final class ClassMetadataFactory
     {
     }
 
+    private bool $canInspectUnionShapes = false;
+
+    /** @internal Called only by the mapper factory that owns the built-in extractor and accessor. */
+    public function enableUnionShapeInspection(): void
+    {
+        $this->canInspectUnionShapes = true;
+    }
+
+    /** @internal */
+    public function canInspectUnionShapes(): bool
+    {
+        return $this->canInspectUnionShapes;
+    }
+
     /**
      * Returns the metadata for the class, deriving it on first use.
      *

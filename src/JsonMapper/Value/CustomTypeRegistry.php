@@ -27,6 +27,12 @@ final class CustomTypeRegistry
      */
     private array $handlers = [];
 
+    /** @internal Allows the mapper to avoid speculative work with consumer-supplied callbacks. */
+    public function hasRegistrations(): bool
+    {
+        return $this->handlers !== [];
+    }
+
     /**
      * Registers the converter for the provided class name.
      *

@@ -15,6 +15,9 @@ use ReflectionMethod;
 use ReflectionParameter;
 use ReflectionProperty;
 
+use function in_array;
+use function is_string;
+
 /**
  * Everything a class's declaration fixes about how it is mapped.
  *
@@ -46,6 +49,74 @@ final readonly class ClassMetadata
         private array $replaceNullFlags,
         private array $defaultSources,
     ) {
+    }
+
+    /** @internal Applies the declared alias before any user-provided name conversion. */
+    public function replaceKey(string|int $key): string|int
+    {
+        return is_string($key) ? ($this->replaceMap[$key] ?? $key) : $key;
+    }
+
+    /** @internal Determines collection eligibility after key normalization. */
+    public function collectsKey(string|int $key): bool
+    {
+        return $this->collectorProperty !== null
+            && (!is_string($key) || ($key !== $this->collectorProperty && !in_array($key, $this->properties, true)));
+    }
+
+    /**
+     * Checks required key presence without inspecting values or converting anything.
+     *
+     * @internal
+     *
+     * @param array<array-key, mixed> $source One record without a custom name converter.
+     *
+     * @return bool|null Null when this shape is ambiguous or has unhandled unknown keys.
+     */
+    public function requiredKeysArePresent(array $source, bool $ignoreUnknown): ?bool
+    {
+        $supplied  = [];
+        $collected = false;
+
+        foreach ($source as $sourceKey => $_) {
+            $key = $this->replaceKey($sourceKey);
+
+            if ($this->collectsKey($key)) {
+                $collected = true;
+
+                continue;
+            }
+
+            if (!is_string($key)) {
+                continue;
+            }
+
+            if (!in_array($key, $this->properties, true)) {
+                if (!$ignoreUnknown) {
+                    return null;
+                }
+
+                continue;
+            }
+
+            if (isset($supplied[$key])) {
+                return null;
+            }
+
+            $supplied[$key] = true;
+        }
+
+        if ($collected && $this->collectorProperty !== null) {
+            $supplied[$this->collectorProperty] = true;
+        }
+
+        foreach ($this->requiredProperties as $property => $required) {
+            if ($required && !isset($supplied[$property])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
