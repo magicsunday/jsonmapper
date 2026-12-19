@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace MagicSunday\JsonMapper\Context;
 
 use DateTimeInterface;
+use MagicSunday\JsonMapper\Exception\CollectorEntryCollisionException;
 use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\MappingException;
 use MagicSunday\JsonMapper\Exception\MissingConstructorArgumentException;
@@ -292,7 +293,8 @@ final class MappingContext
      * Reports whether a failure leaves a union candidate acceptable.
      *
      * A missing property says the payload lacks something, not that the candidate has the wrong
-     * type. An unknown property says the same about a key the payload carries, but only where it
+     * type. A collector collision discards an entry without invalidating the explicit collector.
+     * An unknown property says the same about a key the payload carries, but only where it
      * cannot hide a better member: with competing members the one that declares the key
      * would lose to an earlier member that merely tolerates it, so the trial that was opened for
      * such a union does not count it as neutral. A trial nested inside one of those follows it.
@@ -306,6 +308,7 @@ final class MappingContext
     public function isNeutralTrialFailure(?MappingException $exception): bool
     {
         return ($exception instanceof MissingPropertyException)
+            || ($exception instanceof CollectorEntryCollisionException)
             || ($this->trialUnknownPropertyIsNeutral && ($exception instanceof UnknownPropertyException));
     }
 

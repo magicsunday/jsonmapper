@@ -14,6 +14,7 @@ namespace MagicSunday\Test\Attribute;
 use InvalidArgumentException;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
+use MagicSunday\JsonMapper\Exception\CollectorEntryCollisionException;
 use MagicSunday\Test\Classes\Simple;
 use MagicSunday\Test\Classes\SnakeCaseKnownPropertyCollectorEntity;
 use MagicSunday\Test\Classes\UnknownPropertyCollectorDuplicateEntity;
@@ -28,6 +29,7 @@ use MagicSunday\Test\Classes\UnknownPropertyCollectorVariadicEntity;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 use function json_decode;
@@ -371,7 +373,7 @@ final class UnknownPropertyCollectorTest extends TestCase
      * When the payload carries both an explicit value for the collector property and other unknown
      * keys, the two are merged rather than the explicit value being overwritten and lost. The
      * explicit value carries an integer key, which is preserved (not re-indexed) — proving the merge
-     * uses `array_replace` rather than `array_merge`.
+     * does not use `array_merge`.
      */
     #[Test]
     public function mergesAnExplicitCollectorValueWithCollectedUnknownKeys(): void
@@ -383,6 +385,89 @@ final class UnknownPropertyCollectorTest extends TestCase
 
         self::assertInstanceOf(UnknownPropertyCollectorTypedEntity::class, $result);
         self::assertSame([5 => 'kept', 'unknown_key' => 'collected'], $result->extra);
+    }
+
+    #[Test]
+    #[DataProvider('collectorEntryOrders')]
+    public function keepsExplicitEntriesAndReportsEachCollision(bool $explicitFirst, bool $strict): void
+    {
+        $explicit = ['extra' => ['palette' => null, 8 => 'violet']];
+        $implicit = ['palette' => 'linen', 8 => 'cream', 'layout' => 'grid'];
+        $payload  = $explicitFirst ? $explicit + $implicit : $implicit + $explicit;
+
+        $result = $this->getJsonMapper()->mapWithReport(
+            $payload,
+            UnknownPropertyCollectorEntity::class,
+            configuration: $strict ? JsonMapperConfiguration::strict() : JsonMapperConfiguration::lenient(),
+        );
+
+        $mapped = $result->getValue();
+        self::assertInstanceOf(UnknownPropertyCollectorEntity::class, $mapped);
+        self::assertSame(['palette' => null, 8 => 'violet', 'layout' => 'grid'], $mapped->extra);
+
+        $errors = $result->getReport()->getErrors();
+        self::assertCount(2, $errors);
+
+        foreach (['$.palette', '$.8'] as $index => $path) {
+            $collision = $errors[$index]->getException();
+            self::assertInstanceOf(CollectorEntryCollisionException::class, $collision);
+            self::assertSame($path, $errors[$index]->getPath());
+            self::assertSame($path, $collision->getPath());
+            self::assertSame('extra', $collision->getCollectorProperty());
+        }
+    }
+
+    /** @return array<string, array{bool, bool}> */
+    public static function collectorEntryOrders(): array
+    {
+        return [
+            'explicit first in lenient reports' => [true, false],
+            'explicit last in lenient reports'  => [false, false],
+            'explicit first in strict reports'  => [true, true],
+            'explicit last in strict reports'   => [false, true],
+        ];
+    }
+
+    #[Test]
+    public function keepsNullableCollectorObjectAlongsideItsCollisionReport(): void
+    {
+        $result = $this->getJsonMapper()->mapWithReport(
+            ['child' => ['extra' => ['palette' => 'violet'], 'palette' => 'linen', 'layout' => 'grid']],
+            UnknownPropertyCollectorParent::class,
+            configuration: JsonMapperConfiguration::strict(),
+        );
+
+        $mapped = $result->getValue();
+        self::assertInstanceOf(UnknownPropertyCollectorParent::class, $mapped);
+        self::assertInstanceOf(UnknownPropertyCollectorEntity::class, $mapped->child);
+        self::assertSame(['palette' => 'violet', 'layout' => 'grid'], $mapped->child->extra);
+
+        $errors = $result->getReport()->getErrors();
+        self::assertCount(1, $errors);
+        self::assertInstanceOf(CollectorEntryCollisionException::class, $errors[0]->getException());
+        self::assertSame('$.child.palette', $errors[0]->getPath());
+    }
+
+    #[Test]
+    public function strictMapThrowsOnANullableCollectorEntryCollision(): void
+    {
+        $this->expectException(CollectorEntryCollisionException::class);
+
+        $this->getJsonMapper(config: JsonMapperConfiguration::strict())->map(
+            ['child' => ['palette' => 'linen', 'extra' => ['palette' => 'violet']]],
+            UnknownPropertyCollectorParent::class,
+        );
+    }
+
+    #[Test]
+    public function strictMapThrowsOnACollectorEntryCollision(): void
+    {
+        $this->expectException(CollectorEntryCollisionException::class);
+
+        $this->getJsonMapper(config: JsonMapperConfiguration::strict())->map(
+            ['extra' => ['palette' => 'violet'], 'palette' => 'linen'],
+            UnknownPropertyCollectorEntity::class,
+        );
     }
 
     /**

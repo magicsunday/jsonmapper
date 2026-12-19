@@ -84,11 +84,13 @@ final class Record
 Mapping `{ "name": "Ada", "age": "36", "city": "London" }` yields `$name = 'Ada'` and `$additional = ['age' => '36', 'city' => 'London']`. The collection is recursive: a nested typed child with its own collector captures the unknown keys at its level. Notes:
 
 * The per-value conversion pipeline is bypassed, so the value is stored verbatim and the marked property's element type is deliberately open (`mixed`) — the consumer interprets the raw map itself.
-* The property is only assigned when at least one unknown key is present, so it otherwise keeps its constructor default.
+* If the property is not supplied explicitly, it is only assigned when at least one unknown key is present. If the property is absent and there are no unknown keys, it keeps its constructor default.
 * The marked property must be array-typed. Declare at most one collector per class (a second raises an error). A source key that matches the collector property's name is mapped as that declared property, not collected.
 * Key and value are both stored verbatim. A name converter (or a `ReplaceProperty` alias) decides *whether* a key is unknown — `full_name` that camelises onto a declared `fullName` is mapped, not collected — but neither rewrites a key that is unknown: `favourite_colour` is collected as `favourite_colour`, not `favouriteColour`.
 * A payload key PHP canonicalises to an integer (`"42"`, `"0"`) is collected under that integer key, so the map is a faithful copy of the unmapped part of the payload and its keys are `array-key`, not only strings. A class without a collector still skips such a key, like a list handed to a single object. A collector written through a variadic setter receives the map spread into its arguments, so there an integer key becomes a position and loses its number.
 * Two source keys that normalize to the same **declared** property collide. The first one is applied and the later one is reported as an `AmbiguousPropertyException`. Two **collected** keys cannot collide. They keep their distinct original spellings, so a converter that would once have merged them no longer loses either.
+* When an explicit collector value and an implicitly collected key name the same entry, the explicit entry is kept in either input order, including when its value is `null`. Non-conflicting entries are still collected without reindexing. The rejected source key is reported as a `CollectorEntryCollisionException` with its path and the declared collector property. `mapWithReport()` collects this error in both modes. Lenient `map()` keeps the explicit entry and continues; strict `map()` throws the exception. An otherwise matching nullable or union member is still retained in a report.
+
 
 Test coverage: `tests/Attribute/UnknownPropertyCollectorTest.php`.
 

@@ -21,6 +21,7 @@ use MagicSunday\JsonMapper\Context\MappingContext;
 use MagicSunday\JsonMapper\Converter\PropertyNameConverterInterface;
 use MagicSunday\JsonMapper\Exception\AmbiguousPropertyException;
 use MagicSunday\JsonMapper\Exception\CollectionMappingException;
+use MagicSunday\JsonMapper\Exception\CollectorEntryCollisionException;
 use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\MappingException;
 use MagicSunday\JsonMapper\Exception\MissingConstructorArgumentException;
@@ -888,21 +889,27 @@ final readonly class JsonMapper
             });
         }
 
-        // Merge the diverted unknown keys into the collector, the tail of the same concern that
-        // diverted them above. They go in as the raw associative array of ORIGINAL payload key to
-        // unconverted value, bypassing the per-value pipeline (the collector's element type is
-        // deliberately open). Left untouched when nothing was gathered, so the property keeps its
-        // constructor default. Any explicitly mapped value for the same property is merged in
-        // rather than overwritten, so a payload carrying both the collector key and unknown keys
-        // loses neither. array_replace (not array_merge) preserves numeric keys.
+        // A collected entry supplements explicit input, but it does not replace it. The left
+        // array also keeps the original keys, including integer keys and keys with null values.
         if (($collectorProperty !== null) && ($collectedUnknown !== [])) {
             $mappedProperties[] = $collectorProperty;
             $existingValue      = $convertedValues[$collectorProperty] ?? [];
+            $explicitEntries    = is_array($existingValue) ? $existingValue : [];
 
-            $convertedValues[$collectorProperty] = array_replace(
-                is_array($existingValue) ? $existingValue : [],
-                $collectedUnknown,
-            );
+            foreach ($collectedUnknown as $key => $_value) {
+                if (!array_key_exists($key, $explicitEntries)) {
+                    continue;
+                }
+
+                $context->withPathSegment($key, function (MappingContext $keyContext) use ($collectorProperty): void {
+                    $this->handleMappingException(
+                        new CollectorEntryCollisionException($keyContext->getPath(), $collectorProperty),
+                        $keyContext,
+                    );
+                });
+            }
+
+            $convertedValues[$collectorProperty] = $explicitEntries + $collectedUnknown;
         }
 
         return [$convertedValues, $mappedProperties];
