@@ -15,6 +15,7 @@ use DomainException;
 use InvalidArgumentException;
 use MagicSunday\JsonMapper;
 use MagicSunday\Test\Fixtures\EntryPoint\AbstractShape;
+use MagicSunday\Test\Fixtures\EntryPoint\AbstractShapeCollection;
 use MagicSunday\Test\Fixtures\EntryPoint\Circle;
 use MagicSunday\Test\Fixtures\EntryPoint\CollectionPropertyHolder;
 use MagicSunday\Test\Fixtures\EntryPoint\Shape;
@@ -169,13 +170,17 @@ final class EntryPointClassValidationTest extends TestCase
         // and raise a native Error that escaped the report; it is now refused with a catchable
         // InvalidArgumentException, the same guarantee the entry point gives - and without echoing
         // the wrapper name, which a docblock or a resolver may have supplied.
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/cannot be instantiated/');
+        try {
+            $this->getJsonMapper()->map(
+                ['shapes' => [['name' => 'a', 'radius' => 1]]],
+                CollectionPropertyHolder::class,
+            );
 
-        $this->getJsonMapper()->map(
-            ['shapes' => [['name' => 'a', 'radius' => 1]]],
-            CollectionPropertyHolder::class,
-        );
+            self::fail('An abstract collection wrapper on a property must be refused.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString('cannot be instantiated', $exception->getMessage());
+            self::assertStringNotContainsString(AbstractShapeCollection::class, $exception->getMessage());
+        }
     }
 
     #[Test]
