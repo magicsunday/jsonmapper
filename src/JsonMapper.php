@@ -143,11 +143,6 @@ final readonly class JsonMapper
         $this->collectionDocBlockTypeResolver = new CollectionDocBlockTypeResolver();
         $this->valueConverter                 = new ValueConverter();
         $this->collectionFactory              = new CollectionFactory(
-            // The single value-conversion entry point, shared with the property path: routing each
-            // collection element back through convertValue() gives an element the same null policy,
-            // null guard and union dispatch a top-level property gets, instead of the raw strategy
-            // chain that knows none of them. #87.
-            fn (Type $type, mixed $value, MappingContext $elementContext): mixed => $this->convertValue($value, $type, $elementContext),
             $this->classResolver,
             // The instantiator CollectionFactory is built with. Both arms are live: wrapElements()
             // passes null to construct an ArrayAccess wrapper empty before writing it through
@@ -189,6 +184,7 @@ final readonly class JsonMapper
         $this->valueConverter->addStrategy(
             new CollectionValueConversionStrategy(
                 $this->collectionFactory,
+                $this->convertCollectionElement(...),
                 $this->collectionDocBlockTypeResolver
             )
         );
@@ -610,7 +606,7 @@ final readonly class JsonMapper
 
             return $this->wrapCollection(
                 $resolvedCollectionClassName,
-                $this->collectionFactory->mapIterable($json, $collectionValueType, $context),
+                $this->collectionFactory->mapIterable($json, $collectionValueType, $context, $this->convertCollectionElement(...)),
                 $context,
             );
         }
@@ -671,7 +667,7 @@ final readonly class JsonMapper
         if ($resolvedCollectionClassName !== null) {
             return $this->wrapCollection(
                 $resolvedCollectionClassName,
-                $this->collectionFactory->mapIterable($json, $valueType, $context),
+                $this->collectionFactory->mapIterable($json, $valueType, $context, $this->convertCollectionElement(...)),
                 $context,
             );
         }
@@ -687,7 +683,7 @@ final readonly class JsonMapper
         // turns every map([], Dto::class) into a list, and that call is how a caller asks for a
         // DTO built from defaults.
         if ($this->isNumericIndexArray($json)) {
-            return $this->collectionFactory->mapIterable($json, $valueType, $context);
+            return $this->collectionFactory->mapIterable($json, $valueType, $context, $this->convertCollectionElement(...));
         }
 
         return null;
@@ -1193,6 +1189,16 @@ final readonly class JsonMapper
     }
 
     /**
+     * Gives each collection element the same null and union policy as a mapped property.
+     *
+     * @throws MappingException When the element cannot be mapped.
+     */
+    private function convertCollectionElement(Type $type, mixed $value, MappingContext $context): mixed
+    {
+        return $this->convertValue($value, $type, $context);
+    }
+
+    /**
      * Converts the provided JSON value using the registered strategies.
      *
      * @throws TypeMismatchException When a null value targets a non-nullable type.
@@ -1215,7 +1221,7 @@ final readonly class JsonMapper
                 throw $this->createNullMismatchException($type, $context);
             }
 
-            return $this->collectionFactory->fromCollectionType($type, $json, $context);
+            return $this->collectionFactory->fromCollectionType($type, $json, $context, $this->convertCollectionElement(...));
         }
 
         if ($type instanceof UnionType) {
