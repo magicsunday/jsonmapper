@@ -56,8 +56,9 @@ final class BuiltinCoercionTest extends TestCase
     {
         return [
             // Normalised silently - the payload is a representation of the target type.
-            'numeric to int'       => ['number', '42', 42, false],
-            'integer valued float' => ['number', 3.0, 3, false],
+            'numeric to int'        => ['number', '42', 42, false],
+            'integer valued float'  => ['number', 3.0, 3, false],
+            'minimum integer float' => ['number', (float) PHP_INT_MIN, PHP_INT_MIN, false],
             // A large int this build can hold, derived rather than written out so the row means the
             // same thing on a 32-bit and a 64-bit PHP. A power of two on purpose: PHP_INT_MAX >> 1
             // is not exactly representable as a double, so the float would round and the row would
@@ -103,6 +104,7 @@ final class BuiltinCoercionTest extends TestCase
     public static function rejectedValueProvider(): array
     {
         return [
+            'float at upper integer bound' => ['number', -(float) PHP_INT_MIN],
             // Both value kinds against every scalar target. The object axis is not redundant:
             // json_decode() without associative mode hands nested objects over as stdClass, so
             // this is an everyday payload, and object-to-int/float/bool are the silent casts -

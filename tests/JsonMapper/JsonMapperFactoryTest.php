@@ -12,8 +12,11 @@ declare(strict_types=1);
 namespace MagicSunday\Test\JsonMapper;
 
 use MagicSunday\JsonMapper;
+use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Converter\CamelCasePropertyNameConverter;
 use MagicSunday\Test\Classes\CamelCasePerson;
+use MagicSunday\Test\Classes\NullableStringHolder;
+use MagicSunday\Test\Classes\Person;
 use MagicSunday\Test\Classes\Simple;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
@@ -54,5 +57,17 @@ final class JsonMapperFactoryTest extends TestCase
 
         self::assertInstanceOf(CamelCasePerson::class, $result);
         self::assertSame('Ada', $result->firstName);
+    }
+
+    public function testCreateWithDefaultsUsesProvidedConfigurationAndClassMap(): void
+    {
+        $mapper = JsonMapper::createWithDefaults(
+            classMap: [Person::class => NullableStringHolder::class],
+            config: (new JsonMapperConfiguration())->withEmptyStringAsNull(true),
+        );
+
+        $result = $mapper->map(['value' => ''], Person::class);
+        self::assertInstanceOf(NullableStringHolder::class, $result);
+        self::assertNull($result->value);
     }
 }
