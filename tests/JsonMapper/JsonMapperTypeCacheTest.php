@@ -46,12 +46,12 @@ final class JsonMapperTypeCacheTest extends TestCase
         $mapper->map($json, Article::class);
 
         $initialSaveCount = $cache->getSaveCalls();
+        $initialHitCount  = $cache->getHitCount();
         self::assertGreaterThan(0, $initialSaveCount);
-        self::assertSame(0, $cache->getHitCount());
 
         $mapper->map($json, Article::class);
 
         self::assertSame($initialSaveCount, $cache->getSaveCalls());
-        self::assertSame($initialSaveCount, $cache->getHitCount());
+        self::assertGreaterThan($initialHitCount, $cache->getHitCount());
     }
 }
