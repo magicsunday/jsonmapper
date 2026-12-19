@@ -385,14 +385,26 @@ final readonly class JsonMapper
             $context->replaceOptions($configuration->toOptions());
         }
 
-        // Instantiability is asserted at the point of instantiation, not here. For a list mapped
-        // onto an abstract element class - the ordinary polymorphic case - the resolved element
-        // class is the abstract base, used only as the element TYPE while the class map picks a
-        // concrete subclass per element. Refusing it here broke exactly the mapping the class map
-        // exists for; the single-object lanes below assert it where it is actually built.
-        $resolvedClassName = $className === null
-            ? null
-            : $this->classResolver->resolve($className, $json, $context);
+        // A root list's declared class describes an element, not the whole payload. Inspect
+        // its shape once and let each element resolve against that declaration when it is mapped.
+        $rootElementsAreObjects = ($className !== null) && ($declaredClass === null)
+            ? $this->isIterableWithArraysOrObjects($json)
+            : null;
+        $rootHasNumericKeys = ($rootElementsAreObjects === true)
+            && ($collectionClassName === null)
+            && (is_array($json) || is_object($json))
+            ? $this->isNumericIndexArray($json)
+            : null;
+        $isRootElementCollection = ($rootElementsAreObjects === true)
+            && (($collectionClassName !== null) || ($rootHasNumericKeys === true));
+
+        $resolvedClassName = match (true) {
+            $className === null => null,
+            // The object strategy has already resolved this same nested payload.
+            $declaredClass !== null  => $className,
+            $isRootElementCollection => $this->classResolver->assertDeclaredClass($className),
+            default                  => $this->classResolver->resolve($className, $json, $context),
+        };
 
         // The collection class, by contrast, IS instantiated at this level (wrapCollection), and it
         // is never discriminated per element, so asserting it here is correct.
@@ -416,6 +428,8 @@ final readonly class JsonMapper
             $collectionValueType,
             $context,
             $collectionClassName,
+            $rootElementsAreObjects,
+            $rootHasNumericKeys,
         );
 
         if ($collectionResult !== null) {
@@ -551,6 +565,8 @@ final readonly class JsonMapper
      * @param Type|null         $collectionValueType          Element type derived from the collection definition.
      * @param MappingContext    $context                      Mapping context forwarded to nested mappings.
      * @param class-string|null $requestedCollectionClassName The collection class the caller asked for, which is the one to name in a mismatch because a resolver may have produced the resolved one.
+     * @param bool|null         $rootElementsAreObjects       Shape already inspected for a declared root element, if applicable.
+     * @param bool|null         $rootHasNumericKeys           Whether the previously inspected root has numeric keys, if applicable.
      *
      * @return mixed|null Returns the mapped collection when handled, null otherwise.
      *
@@ -564,6 +580,8 @@ final readonly class JsonMapper
         ?Type $collectionValueType,
         MappingContext $context,
         ?string $requestedCollectionClassName,
+        ?bool $rootElementsAreObjects,
+        ?bool $rootHasNumericKeys,
     ): mixed {
         $isGenericCollectionMapping = $resolvedClassName === null && $collectionValueType instanceof Type;
 
@@ -615,7 +633,7 @@ final readonly class JsonMapper
             return null;
         }
 
-        if (!$this->isIterableWithArraysOrObjects($json)) {
+        if (!($rootElementsAreObjects ?? $this->isIterableWithArraysOrObjects($json))) {
             // A null is not a scalar and is not handled here. It means "no collection", which the
             // generic lane above answers by honouring treatNullAsEmptyCollection - and letting the
             // guard below swallow it made that option silently inert on this lane, so the same
@@ -682,7 +700,7 @@ final readonly class JsonMapper
         // branch above handles. Resolving the ambiguity the other way was tried and rejected: it
         // turns every map([], Dto::class) into a list, and that call is how a caller asks for a
         // DTO built from defaults.
-        if ($this->isNumericIndexArray($json)) {
+        if ($rootHasNumericKeys ?? $this->isNumericIndexArray($json)) {
             return $this->collectionFactory->mapIterable($json, $valueType, $context, $this->convertCollectionElement(...));
         }
 
