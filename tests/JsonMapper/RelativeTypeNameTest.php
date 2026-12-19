@@ -18,6 +18,8 @@ use MagicSunday\Test\Classes\RelativeSpellingChild;
 use MagicSunday\Test\Classes\SelfTypedCollectionHolder;
 use MagicSunday\Test\Classes\SelfTypedHolder;
 use MagicSunday\Test\Classes\SelfTypedUnionHolder;
+use MagicSunday\Test\Fixtures\Shapes\InheritedRelativeAccessorHolder;
+use MagicSunday\Test\Fixtures\Shapes\RelativeAccessorHolder;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
@@ -141,5 +143,49 @@ final class RelativeTypeNameTest extends TestCase
         self::assertInstanceOf(RelativeSpellingChild::class, $value);
         self::assertCount(1, $value->items);
         self::assertSame(RelativeSpellingChild::class, $value->items[0]::class);
+    }
+
+    #[Test]
+    public function itMapsANativeSelfTypedAccessorWithoutADeclaredProperty(): void
+    {
+        $holder = JsonMapper::createWithDefaults()->map(
+            ['child' => ['name' => 'native child']],
+            RelativeAccessorHolder::class,
+        );
+
+        self::assertInstanceOf(RelativeAccessorHolder::class, $holder);
+        self::assertSame('native child', $holder->getChild()?->name);
+    }
+
+    #[Test]
+    public function itUsesTheDeclaringClassOfAnInheritedSelfTypedAccessor(): void
+    {
+        $report = JsonMapper::createWithDefaults()->mapWithReport(
+            ['child' => ['name' => 'inherited child']],
+            InheritedRelativeAccessorHolder::class,
+        );
+
+        self::assertSame(0, $report->getReport()->getErrorCount());
+        $holder = $report->getValue();
+        self::assertInstanceOf(InheritedRelativeAccessorHolder::class, $holder);
+        $child = $holder->getChild();
+        self::assertInstanceOf(RelativeAccessorHolder::class, $child);
+        self::assertSame(RelativeAccessorHolder::class, $child::class);
+        self::assertSame('inherited child', $child->name);
+    }
+
+    #[Test]
+    public function itResolvesAnInheritedPrivatePropertyAgainstTheClassThatDeclaresIt(): void
+    {
+        $holder = JsonMapper::createWithDefaults()->map(
+            ['relative' => ['name' => 'declared on parent']],
+            InheritedRelativeAccessorHolder::class,
+        );
+
+        self::assertInstanceOf(InheritedRelativeAccessorHolder::class, $holder);
+        $relative = $holder->getRelative();
+        self::assertInstanceOf(RelativeAccessorHolder::class, $relative);
+        self::assertSame(RelativeAccessorHolder::class, $relative::class);
+        self::assertSame('declared on parent', $relative->name);
     }
 }
