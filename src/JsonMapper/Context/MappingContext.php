@@ -16,6 +16,7 @@ use MagicSunday\JsonMapper\Exception\DepthLimitExceededException;
 use MagicSunday\JsonMapper\Exception\MappingException;
 use MagicSunday\JsonMapper\Exception\MissingConstructorArgumentException;
 use MagicSunday\JsonMapper\Exception\MissingPropertyException;
+use MagicSunday\JsonMapper\Exception\UnknownPropertyException;
 
 use function array_key_exists;
 use function array_key_last;
@@ -147,9 +148,15 @@ final class MappingContext
     private int $trialRefused = 0;
 
     /**
-     * Number of those refusals that were something other than a missing property.
+     * Number of those refusals that were a failure which rejects a candidate, see
+     * {@see isNeutralTrialFailure()}.
      */
     private int $trialRefusedFailures = 0;
+
+    /**
+     * Whether an unknown property leaves a candidate of the open trial window acceptable.
+     */
+    private bool $trialUnknownPropertyIsNeutral = false;
 
     /**
      * @param mixed                $rootInput The original JSON payload handed to the mapper
@@ -227,12 +234,21 @@ final class MappingContext
      *
      * @template TReturn
      *
-     * @param callable(self): TReturn $callback Callback executed while collection is forced on
+     * @param callable(self): TReturn $callback                 Callback executed while collection is forced on
+     * @param bool                    $unknownPropertyIsNeutral Whether an unknown property leaves a candidate of this
+     *                                                          trial acceptable, see {@see isNeutralTrialFailure()}
      *
      * @return TReturn Result produced by the callback
      */
-    public function withForcedErrorCollection(callable $callback): mixed
+    public function withForcedErrorCollection(callable $callback, bool $unknownPropertyIsNeutral = false): mixed
     {
+        // A window inside another one only tolerates an unknown property when the enclosing window
+        // does as well. Otherwise a failure refused by the inner window would be counted as neutral
+        // while the outer union, which has competing members, must still reject on it.
+        $outerUnknownPropertyIsNeutral       = $this->trialUnknownPropertyIsNeutral;
+        $this->trialUnknownPropertyIsNeutral = $unknownPropertyIsNeutral
+            && (($this->trialCeiling === null) || $outerUnknownPropertyIsNeutral);
+
         // A window may hold the ceiling above where it began. The decision a trial serves reads
         // whether a candidate added records, so a ceiling that stopped appending at the records
         // already kept would make a failing candidate look clean, and no ceiling at all would let the
@@ -267,8 +283,30 @@ final class MappingContext
                 $callback,
             );
         } finally {
-            $this->trialCeiling = $outerCeiling;
+            $this->trialCeiling                  = $outerCeiling;
+            $this->trialUnknownPropertyIsNeutral = $outerUnknownPropertyIsNeutral;
         }
+    }
+
+    /**
+     * Reports whether a failure leaves a union candidate acceptable.
+     *
+     * A missing property says the payload lacks something, not that the candidate has the wrong
+     * type. An unknown property says the same about a key the payload carries, but only where it
+     * cannot hide a better member: with competing members the one that declares the key
+     * would lose to an earlier member that merely tolerates it, so the trial that was opened for
+     * such a union does not count it as neutral. A trial nested inside one of those follows it.
+     *
+     * @internal
+     *
+     * @param MappingException|null $exception Failure recorded or refused during a trial
+     *
+     * @return bool True when the failure does not reject the candidate
+     */
+    public function isNeutralTrialFailure(?MappingException $exception): bool
+    {
+        return ($exception instanceof MissingPropertyException)
+            || ($this->trialUnknownPropertyIsNeutral && ($exception instanceof UnknownPropertyException));
     }
 
     /**
@@ -335,7 +373,7 @@ final class MappingContext
             } else {
                 ++$this->trialRefused;
 
-                if (!$exception instanceof MissingPropertyException) {
+                if (!$this->isNeutralTrialFailure($exception)) {
                     ++$this->trialRefusedFailures;
                 }
             }
@@ -769,7 +807,7 @@ final class MappingContext
     }
 
     /**
-     * Returns how many of the refused failures were not a missing property.
+     * Returns how many of the refused failures rejected the candidate, see {@see isNeutralTrialFailure()}.
      *
      * @internal
      *

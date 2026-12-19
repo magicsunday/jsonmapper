@@ -130,8 +130,15 @@ Guide for LLM-based assistants (Codex/Copilot/ChatGPT, etc.) working in this rep
   records grow quadratically when the `maxErrors` ceiling is raised. The detection keys on the DECLARED
   property, so it covers `id`/`ID` and `user_id`/`userId` alike, and it does not touch the keys an
   `UnknownPropertyCollector` stores, which keep their original spellings. Inside a nullable or
-  union-typed object property the union trial judges the member on every recorded failure, so the
-  record surfaces as a type mismatch of that property, like every other failure recorded there.
+  union-typed object property the union trial judges the member on every recorded failure except a
+  missing property, and an unknown property when the union is one object type next to scalars and
+  null only, since neither says the member has the wrong type. So the record surfaces as a type
+  mismatch of that property, like the other failures recorded there, while an unknown key behind
+  such a property is reported at its own path and keeps the member, as behind a plain property.
+  Every other union rejects a member for an unknown key, a nullable list or collection and a
+  union of an object type with an enum or a date class included, and so does a union nested inside a
+  member of such a union. Where another member could take the payload, an object, a list, an untyped
+  array or mixed, this keeps that member from being shadowed.
 * The write can fail after the conversion pipeline accepted the value, and it is guarded for that
   reason. Conversion runs against the type the resolver could DERIVE, which is not always the type
   the target declares: an intersection is modelled by neither PropertyInfo nor the reflection
