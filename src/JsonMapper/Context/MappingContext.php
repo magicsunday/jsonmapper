@@ -321,6 +321,11 @@ final class MappingContext
      */
     public function addError(string $message, ?MappingException $exception = null): void
     {
+        $this->appendError($message, $exception);
+    }
+
+    private function appendError(string $message, ?MappingException $exception, string|int|null $childSegment = null): void
+    {
         if (!$this->shouldCollectErrors()) {
             return;
         }
@@ -343,7 +348,13 @@ final class MappingContext
             return;
         }
 
-        $this->errorRecords[] = new MappingError($this->getPath(), $message, $exception);
+        $path = $this->getPath();
+
+        if ($childSegment !== null) {
+            $path .= '.' . $childSegment;
+        }
+
+        $this->errorRecords[] = new MappingError($path, $message, $exception);
     }
 
     /**
@@ -354,11 +365,12 @@ final class MappingContext
      * out, so a rethrown failure stays a single record at the path of the rejected value however
      * deep it sat. A different failure, also at the same path, is stored.
      *
-     * @param MappingException $exception Exception raised during mapping
+     * @param MappingException $exception    Exception raised during mapping
+     * @param string|int|null  $childSegment Record at this child of the current path without mapping it
      *
      * @return void
      */
-    public function recordException(MappingException $exception): void
+    public function recordException(MappingException $exception, string|int|null $childSegment = null): void
     {
         if (
             ($this->errorRecords !== [])
@@ -371,7 +383,7 @@ final class MappingContext
             return;
         }
 
-        $this->addError($exception->getMessage(), $exception);
+        $this->appendError($exception->getMessage(), $exception, $childSegment);
     }
 
     /**
