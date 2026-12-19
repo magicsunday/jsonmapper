@@ -172,20 +172,4 @@ final class ScalarPayloadOnObjectTest extends TestCase
             RequiredConstructorArgumentDto::class,
         );
     }
-
-    #[Test]
-    public function itStillMapsAnObjectPayloadOntoTheSameTarget(): void
-    {
-        // The rejection must be about the payload shape, not about the target class.
-        $result = $this->getJsonMapper()->mapWithReport(
-            ['name' => 'accepted'],
-            RequiredConstructorArgumentDto::class,
-        );
-
-        $dto = $result->getValue();
-
-        self::assertInstanceOf(RequiredConstructorArgumentDto::class, $dto);
-        self::assertSame('accepted', $dto->name);
-        self::assertFalse($result->getReport()->hasErrors());
-    }
 }

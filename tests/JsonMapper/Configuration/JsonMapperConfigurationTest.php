@@ -158,27 +158,6 @@ final class JsonMapperConfigurationTest extends TestCase
         ], $configuration->toOptions());
     }
 
-    #[Test]
-    public function itKeepsEveryOtherSettingWhenTheCeilingChanges(): void
-    {
-        $configuration = JsonMapperConfiguration::strict()
-            ->withErrorCollection(false)
-            ->withEmptyStringAsNull(true)
-            ->withIgnoreUnknownProperties(true)
-            ->withTreatNullAsEmptyCollection(true)
-            ->withDefaultDateFormat('d.m.Y')
-            ->withScalarToObjectCasting(true)
-            ->withDefaultTimezone('Asia/Tokyo');
-
-        $changed = $configuration->withMaxErrors(7);
-
-        self::assertSame(7, $changed->getMaxErrors());
-        self::assertSame(
-            array_replace($configuration->toArray(), ['maxErrors' => 7]),
-            $changed->toArray(),
-        );
-    }
-
     /**
      * @param callable(JsonMapperConfiguration): JsonMapperConfiguration $setting Changes exactly one setting
      */
@@ -190,10 +169,12 @@ final class JsonMapperConfigurationTest extends TestCase
         // position, and several of them are booleans, so a configuration with all of them set the
         // same way could not show two of them being swapped.
         $configuration = $setting(JsonMapperConfiguration::lenient());
+        $changed       = $configuration->withMaxErrors(7);
 
+        self::assertSame(7, $changed->getMaxErrors());
         self::assertSame(
             array_replace($configuration->toArray(), ['maxErrors' => 7]),
-            $configuration->withMaxErrors(7)->toArray(),
+            $changed->toArray(),
         );
     }
 
