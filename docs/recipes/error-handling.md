@@ -328,7 +328,13 @@ with scalars and null only, is judged the same way. It is reported at its own pa
 kept, as behind a plain property. Every other union rejects a member for an unknown key, a nullable list
 or collection included, and so does a union nested inside a member of such a union. A member that
 declares the key or takes the payload as it is is then used, and without one the value is a type mismatch.
-Where a union offers several object types, a missing property does not decide which one is used.
+For a union of multiple already-loaded, ordinary DTO classes, the default strict mapper
+tries candidates whose required keys are all supplied before incomplete candidates. This is
+a shallow key check, not a prediction that a member will convert successfully, and ties keep
+the normal candidate order. To avoid speculative loading or callbacks, this preference does
+not apply to lists, traversables, unresolved class names, or mappers with custom extractors,
+name converters, class maps, type handlers, or type caches. Ambiguous keys and unhandled
+unknown keys also keep the normal order.
 The first type whose types match the payload is used, and what it lacks is reported. That holds for a type
 whose properties are set after construction. A type with a required constructor argument is rejected
 for lacking it, like any other type that cannot be built from the payload.

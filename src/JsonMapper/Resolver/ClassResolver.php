@@ -85,6 +85,12 @@ final class ClassResolver
         $this->classMap = $this->validateClassMap($classMap);
     }
 
+    /** @internal Allows the mapper to avoid speculative work with consumer-supplied callbacks. */
+    public function hasRegistrations(): bool
+    {
+        return $this->classMap !== [];
+    }
+
     /**
      * Reports whether a string is shaped like a class name.
      *
