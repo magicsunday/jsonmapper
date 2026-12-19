@@ -14,6 +14,8 @@ namespace MagicSunday\Test\Fixtures\Cache;
 use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 
+use function array_keys;
+
 final class InMemoryCachePool implements CacheItemPoolInterface
 {
     /**
@@ -40,10 +42,7 @@ final class InMemoryCachePool implements CacheItemPoolInterface
             return $item;
         }
 
-        $item              = new InMemoryCacheItem($key);
-        $this->items[$key] = $item;
-
-        return $item;
+        return new InMemoryCacheItem($key);
     }
 
     /**
@@ -120,6 +119,14 @@ final class InMemoryCachePool implements CacheItemPoolInterface
     public function commit(): bool
     {
         return true;
+    }
+
+    /**
+     * @return list<string> Keys explicitly saved in the pool, not keys merely looked up
+     */
+    public function storedKeys(): array
+    {
+        return array_keys($this->items);
     }
 
     public function getSaveCalls(): int

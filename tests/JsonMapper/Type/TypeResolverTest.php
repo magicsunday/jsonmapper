@@ -11,23 +11,19 @@ declare(strict_types=1);
 
 namespace MagicSunday\Test\JsonMapper\Type;
 
-use DateInterval;
-use DateTimeInterface;
-use Exception;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Type\TypeResolver;
 use MagicSunday\Test\Classes\Ns\Item as NamespacedItem;
 use MagicSunday\Test\Classes\Ns_Item as UnderscoredItem;
 use MagicSunday\Test\Classes\ParentTypedHolder;
 use MagicSunday\Test\Classes\SelfTypedHolder;
+use MagicSunday\Test\Fixtures\Cache\InMemoryCachePool;
+use MagicSunday\Test\Fixtures\Cache\RefusingCachePool;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Cache\CacheItemInterface;
-use Psr\Cache\CacheItemPoolInterface;
-use Psr\Cache\InvalidArgumentException as CacheInvalidArgumentException;
 use Symfony\Component\PropertyInfo\PropertyInfoExtractor;
 use Symfony\Component\PropertyInfo\PropertyTypeExtractorInterface;
 use Symfony\Component\TypeInfo\Type;
@@ -39,10 +35,8 @@ use Symfony\Component\TypeInfo\TypeIdentifier;
 
 use function array_filter;
 use function array_key_exists;
-use function array_keys;
 use function array_values;
 use function hash;
-use function sprintf;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -338,146 +332,6 @@ final class TypeResolverTest extends TestCase
 }
 
 /**
- * Lightweight in-memory cache pool implementation for testing purposes only.
- */
-final class InMemoryCachePool implements CacheItemPoolInterface
-{
-    /**
-     * @var array<string, InMemoryCacheItem>
-     */
-    private array $items = [];
-
-    public function getItem(string $key): CacheItemInterface
-    {
-        if (!array_key_exists($key, $this->items)) {
-            return new InMemoryCacheItem($key);
-        }
-
-        return $this->items[$key];
-    }
-
-    /**
-     * @param string[] $keys
-     *
-     * @return iterable<string, CacheItemInterface>
-     */
-    public function getItems(array $keys = []): iterable
-    {
-        $items = [];
-
-        foreach ($keys as $key) {
-            $items[$key] = $this->getItem($key);
-        }
-
-        return $items;
-    }
-
-    public function hasItem(string $key): bool
-    {
-        return array_key_exists($key, $this->items) && $this->items[$key]->isHit();
-    }
-
-    public function clear(): bool
-    {
-        $this->items = [];
-
-        return true;
-    }
-
-    public function deleteItem(string $key): bool
-    {
-        unset($this->items[$key]);
-
-        return true;
-    }
-
-    public function deleteItems(array $keys): bool
-    {
-        foreach ($keys as $key) {
-            unset($this->items[$key]);
-        }
-
-        return true;
-    }
-
-    /**
-     * Returns the keys of every stored item, so a test can assert on the key SHAPE rather than
-     * only on what a lookup happens to return.
-     *
-     * @return list<string> Keys currently held by the pool
-     */
-    public function storedKeys(): array
-    {
-        return array_keys($this->items);
-    }
-
-    public function save(CacheItemInterface $item): bool
-    {
-        $this->items[$item->getKey()] = $item instanceof InMemoryCacheItem
-            ? $item
-            : new InMemoryCacheItem($item->getKey(), $item->get(), $item->isHit());
-
-        return true;
-    }
-
-    public function saveDeferred(CacheItemInterface $item): bool
-    {
-        return $this->save($item);
-    }
-
-    public function commit(): bool
-    {
-        return true;
-    }
-}
-
-/**
- * @internal
- */
-final class InMemoryCacheItem implements CacheItemInterface
-{
-    public function __construct(
-        private readonly string $key,
-        private mixed $value = null,
-        private bool $hit = false,
-    ) {
-    }
-
-    public function getKey(): string
-    {
-        return $this->key;
-    }
-
-    public function get(): mixed
-    {
-        return $this->value;
-    }
-
-    public function isHit(): bool
-    {
-        return $this->hit;
-    }
-
-    public function set(mixed $value): static
-    {
-        $this->value = $value;
-        $this->hit   = true;
-
-        return $this;
-    }
-
-    public function expiresAt(?DateTimeInterface $expiration): static
-    {
-        return $this;
-    }
-
-    public function expiresAfter(DateInterval|int|null $time): static
-    {
-        return $this;
-    }
-}
-
-/**
  * Simple type extractor stub that records calls and returns configured types.
  */
 final class StubPropertyTypeExtractor implements PropertyTypeExtractorInterface
@@ -524,82 +378,6 @@ final class StubPropertyTypeExtractor implements PropertyTypeExtractorInterface
  */
 final class TypeResolverFixture
 {
-}
-
-/**
- * A pool that refuses every key it is given, the way a PSR-6 implementation may for a key whose
- * shape it does not accept.
- */
-final class RefusingCachePool implements CacheItemPoolInterface
-{
-    public function getItem(string $key): CacheItemInterface
-    {
-        throw new RefusedCacheKey($key);
-    }
-
-    /**
-     * @param array<array-key, string> $keys
-     *
-     * @return iterable<string, CacheItemInterface>
-     */
-    public function getItems(array $keys = []): iterable
-    {
-        throw new RefusedCacheKey('');
-    }
-
-    public function hasItem(string $key): bool
-    {
-        throw new RefusedCacheKey($key);
-    }
-
-    public function clear(): bool
-    {
-        return true;
-    }
-
-    public function deleteItem(string $key): bool
-    {
-        throw new RefusedCacheKey($key);
-    }
-
-    /**
-     * @param array<array-key, string> $keys
-     */
-    public function deleteItems(array $keys): bool
-    {
-        throw new RefusedCacheKey('');
-    }
-
-    public function save(CacheItemInterface $item): bool
-    {
-        throw new RefusedCacheKey($item->getKey());
-    }
-
-    public function saveDeferred(CacheItemInterface $item): bool
-    {
-        throw new RefusedCacheKey($item->getKey());
-    }
-
-    public function commit(): bool
-    {
-        return true;
-    }
-}
-
-/**
- * The PSR-6 exception a pool raises for a key it will not accept.
- *
- * Extends the plain Exception, not SPL's InvalidArgumentException, on purpose: PSR-6 requires only
- * that the exception implement Psr\Cache\InvalidArgumentException, and a conforming pool need not
- * extend the SPL class. Extending it too would let the test pass even if TypeResolver caught the
- * SPL class rather than the PSR interface - so it would not pin that the PSR interface is honoured.
- */
-final class RefusedCacheKey extends Exception implements CacheInvalidArgumentException
-{
-    public function __construct(string $key)
-    {
-        parent::__construct(sprintf('Refusing the key "%s".', $key));
-    }
 }
 
 /**
