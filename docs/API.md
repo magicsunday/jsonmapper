@@ -81,6 +81,8 @@ var_dump($mapper::class);
 > collection's `@extends` annotation: a scalar at the root is refused instead of being answered with an
 > empty collection. A `null` still honours `treatNullAsEmptyCollection`, and a collection declared on a
 > property keeps its own handling.
+> See [invalid collection input in lenient mode](recipes/nested-collections.md#detecting-invalid-collection-input-in-lenient-mode)
+> for the property and object-of-entries fallbacks and how to distinguish them from empty input.
 >
 > An **empty array** without a collection class yields an *instance*, not an empty list: with
 > `associative: true` both `[]` and `{}` decode to an empty array, and a caller passing associative

@@ -14,13 +14,17 @@ namespace MagicSunday\Test\JsonMapper;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
 use MagicSunday\JsonMapper\Exception\CollectionMappingException;
+use MagicSunday\JsonMapper\Exception\TypeMismatchException;
 use MagicSunday\Test\Classes\Base;
 use MagicSunday\Test\Classes\BaseCollection;
+use MagicSunday\Test\Classes\CollectionPayloadHolder;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+
+use function array_keys;
 
 /**
  * What the entry point does with a payload whose shape does not match the classes it was given.
@@ -251,6 +255,80 @@ final class PayloadShapeEdgeCaseTest extends TestCase
         self::assertCount(1, $errors, 'One unusable list, one record.');
         self::assertInstanceOf(CollectionMappingException::class, $errors[0]->getException());
         self::assertNull($result->getValue(), 'And no single object built from a list.');
+    }
+
+    #[Test]
+    public function itKeepsLenientCollectionPropertyFallbacksAndReportsTheirCauses(): void
+    {
+        $mapper  = $this->getJsonMapper(config: JsonMapperConfiguration::lenient());
+        $payload = ['required' => 'bad', 'optional' => 'bad', 'withDefault' => 'bad'];
+
+        $mapped = $mapper->map($payload, CollectionPayloadHolder::class);
+        $result = $mapper->mapWithReport($payload, CollectionPayloadHolder::class);
+
+        foreach ([$mapped, $result->getValue()] as $value) {
+            self::assertInstanceOf(CollectionPayloadHolder::class, $value);
+            self::assertSame([], $value->required->getArrayCopy());
+            self::assertNull($value->optional);
+            self::assertSame(['default'], $value->withDefault);
+        }
+
+        $errors = $result->getReport()->getErrors();
+        self::assertCount(3, $errors);
+
+        $required = $errors[0]->getException();
+        self::assertInstanceOf(CollectionMappingException::class, $required);
+        self::assertSame('string', $required->getActualType());
+
+        foreach (['$.required', '$.optional', '$.withDefault'] as $index => $path) {
+            self::assertSame($path, $errors[$index]->getPath());
+        }
+
+        self::assertInstanceOf(TypeMismatchException::class, $errors[1]->getException());
+        self::assertInstanceOf(TypeMismatchException::class, $errors[2]->getException());
+
+        $empty = $mapper->mapWithReport(
+            ['required' => [], 'optional' => [], 'withDefault' => []],
+            CollectionPayloadHolder::class,
+        );
+        $value = $empty->getValue();
+        self::assertInstanceOf(CollectionPayloadHolder::class, $value);
+        self::assertSame([], $value->required->getArrayCopy());
+        self::assertFalse($empty->getReport()->hasErrors());
+    }
+
+    #[Test]
+    public function itTreatsGenericRootObjectsAsCollectionsOfTheirEntries(): void
+    {
+        $mapper  = $this->getJsonMapper(config: JsonMapperConfiguration::lenient());
+        $invalid = $this->getJsonAsObject('{"bad":"not an object"}');
+
+        $mapped        = $mapper->map($invalid, null, BaseCollection::class);
+        $invalidReport = $mapper->mapWithReport($invalid, null, BaseCollection::class);
+        $emptyReport   = $mapper->mapWithReport([], null, BaseCollection::class);
+
+        foreach ([$mapped, $invalidReport->getValue(), $emptyReport->getValue()] as $value) {
+            self::assertInstanceOf(BaseCollection::class, $value);
+            self::assertSame([], $value->getArrayCopy());
+        }
+
+        self::assertFalse($emptyReport->getReport()->hasErrors());
+
+        $errors = $invalidReport->getReport()->getErrors();
+        self::assertCount(1, $errors);
+        self::assertInstanceOf(TypeMismatchException::class, $errors[0]->getException());
+        self::assertSame('$.bad', $errors[0]->getPath());
+
+        $partial = $mapper->map(
+            $this->getJsonAsObject('{"good":{"name":"kept"},"bad":"not an object"}'),
+            null,
+            BaseCollection::class,
+        );
+        self::assertInstanceOf(BaseCollection::class, $partial);
+        self::assertSame(['good'], array_keys($partial->getArrayCopy()));
+        $entry = $partial['good'];
+        self::assertInstanceOf(Base::class, $entry);
+        self::assertSame('kept', $entry->name);
     }
 
     #[Test]
