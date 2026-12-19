@@ -14,6 +14,7 @@ namespace MagicSunday\Test\JsonMapper;
 use MagicSunday\JsonMapper;
 use MagicSunday\Test\Classes\Base;
 use MagicSunday\Test\Classes\BaseCollection;
+use MagicSunday\Test\Classes\Simple;
 use MagicSunday\Test\JsonMapper\Stub\CountingPropertyListExtractor;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
@@ -68,6 +69,13 @@ final class ClassMetadataReuseTest extends TestCase
         $mapper->map(array_fill(0, 5, ['name' => 'x']), Base::class, BaseCollection::class);
         $mapper->map(['name' => 'y'], Base::class);
 
-        self::assertSame(1, $counter->calls, 'The same class is still derived only once.');
+        $first  = $mapper->map(['id' => 17], Simple::class);
+        $second = $mapper->map(['id' => 29], Simple::class);
+
+        self::assertInstanceOf(Simple::class, $first);
+        self::assertInstanceOf(Simple::class, $second);
+        self::assertSame(17, $first->id);
+        self::assertSame(29, $second->id);
+        self::assertSame(2, $counter->calls, 'Each distinct class is derived exactly once.');
     }
 }

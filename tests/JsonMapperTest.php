@@ -970,18 +970,18 @@ JSON
     #[Test]
     public function itUsesDefaultDateFormatFromConfiguration(): void
     {
-        $config = (new JsonMapperConfiguration())->withDefaultDateFormat('d.m.Y H:i:s');
+        $config = (new JsonMapperConfiguration())->withDefaultDateFormat('d/m/Y H:i:s');
 
         $result = $this->getJsonMapper([], $config)
             ->map(
                 [
-                    'createdAt' => '24.01.2024 18:45:00',
+                    'createdAt' => '05/06/2024 18:45:00',
                 ],
                 DateTimeHolder::class,
             );
 
         self::assertInstanceOf(DateTimeHolder::class, $result);
-        self::assertSame('24.01.2024 18:45:00', $result->createdAt->format('d.m.Y H:i:s'));
+        self::assertSame('2024-06-05 18:45:00', $result->createdAt->format('Y-m-d H:i:s'));
     }
 
     #[Test]
