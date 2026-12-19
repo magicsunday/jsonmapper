@@ -49,11 +49,9 @@ use function iterator_to_array;
 final readonly class CollectionFactory
 {
     /**
-     * @param Closure(Type, mixed, MappingContext): mixed                                $convertValue The single value-conversion entry point, shared with the property path so an element is decided by the same null policy, null guard and union dispatch a property is.
      * @param Closure(class-string, array<array-key, mixed>|null, MappingContext):object $instantiator The wrapper instantiator; for the constructor lane it refuses an element list the constructor cannot receive, so a native error never escapes error collection.
      */
     public function __construct(
-        private Closure $convertValue,
         private ClassResolver $classResolver,
         private Closure $instantiator,
     ) {
@@ -62,9 +60,10 @@ final readonly class CollectionFactory
     /**
      * Converts the provided iterable JSON structure to a PHP array.
      *
-     * @param mixed          $json      Raw JSON data representing the collection to hydrate.
-     * @param Type           $valueType Type descriptor for individual collection entries.
-     * @param MappingContext $context   Active mapping context providing path and strictness information.
+     * @param mixed                                       $json         Raw JSON data representing the collection to hydrate.
+     * @param Type                                        $valueType    Type descriptor for individual collection entries.
+     * @param MappingContext                              $context      Active mapping context providing path and strictness information.
+     * @param Closure(Type, mixed, MappingContext): mixed $convertValue Mapper callback for each element.
      *
      * @return array<array-key, mixed>|null Normalised collection data, or null when no collection was
      *                                      asked for. A recorded conversion failure yields an empty
@@ -74,8 +73,12 @@ final readonly class CollectionFactory
      *
      * @throws MappingException When the value cannot be mapped.
      */
-    public function mapIterable(mixed $json, Type $valueType, MappingContext $context): ?array
-    {
+    public function mapIterable(
+        mixed $json,
+        Type $valueType,
+        MappingContext $context,
+        Closure $convertValue,
+    ): ?array {
         if ($json === null) {
             if ($context->shouldTreatNullAsEmptyCollection()) {
                 return [];
@@ -114,7 +117,7 @@ final readonly class CollectionFactory
 
         foreach ($source as $key => $value) {
             try {
-                $converted = $context->withPathSegment((string) $key, fn (MappingContext $childContext): mixed => ($this->convertValue)($valueType, $value, $childContext));
+                $converted = $context->withPathSegment((string) $key, fn (MappingContext $childContext): mixed => $convertValue($valueType, $value, $childContext));
 
                 if ($sourceIsList) {
                     $collection[] = $converted;
@@ -161,16 +164,21 @@ final readonly class CollectionFactory
     /**
      * Builds a collection based on the specified collection type description.
      *
-     * @param CollectionType<CollectionWrappedType|GenericType<CollectionWrappedType>> $type    Resolved collection metadata from docblocks or attributes.
-     * @param mixed                                                                    $json    Raw JSON payload containing the collection values.
-     * @param MappingContext                                                           $context Mapping context controlling strict mode and error tracking.
+     * @param CollectionType<CollectionWrappedType|GenericType<CollectionWrappedType>> $type         Resolved collection metadata from docblocks or attributes.
+     * @param mixed                                                                    $json         Raw JSON payload containing the collection values.
+     * @param MappingContext                                                           $context      Mapping context controlling strict mode and error tracking.
+     * @param Closure(Type, mixed, MappingContext): mixed                              $convertValue Mapper callback for each element.
      *
      * @return object|array<array-key, mixed>|null Instantiated collection wrapper or the normalised array values.
      *
      * @throws MappingException When the value cannot be mapped.
      */
-    public function fromCollectionType(CollectionType $type, mixed $json, MappingContext $context): array|object|null
-    {
+    public function fromCollectionType(
+        CollectionType $type,
+        mixed $json,
+        MappingContext $context,
+        Closure $convertValue,
+    ): array|object|null {
         $wrappedType = $type->getWrappedType();
         $className   = null;
 
@@ -188,7 +196,7 @@ final readonly class CollectionFactory
             }
         }
 
-        $collection = $this->mapIterable($json, $type->getCollectionValueType(), $context);
+        $collection = $this->mapIterable($json, $type->getCollectionValueType(), $context, $convertValue);
 
         if ($className !== null) {
             $resolvedClass = $this->classResolver->resolve($className, $json, $context);

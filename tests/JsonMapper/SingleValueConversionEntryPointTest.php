@@ -11,14 +11,19 @@ declare(strict_types=1);
 
 namespace MagicSunday\Test\JsonMapper;
 
+use LogicException;
 use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Configuration\JsonMapperConfiguration;
+use MagicSunday\JsonMapper\Context\MappingContext;
+use MagicSunday\JsonMapper\Value\TypeHandlerInterface;
 use MagicSunday\Test\Classes\NestedCollectionHolder;
 use MagicSunday\Test\Classes\Simple;
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\TypeInfo\Type;
+use Symfony\Component\TypeInfo\Type\CollectionType;
 
 /**
  * Value conversion has one policy-holding entry point, and a collection element goes through the
@@ -81,5 +86,27 @@ final class SingleValueConversionEntryPointTest extends TestCase
 
         self::assertInstanceOf(NestedCollectionHolder::class, $holder);
         self::assertCount(2, $holder->rows, 'The rejected element is dropped, its siblings survive.');
+    }
+
+    #[Test]
+    public function itRoutesDeclaredCollectionsBeforeGeneralTypeHandlers(): void
+    {
+        $mapper = $this->getJsonMapper()->addTypeHandler(new class implements TypeHandlerInterface {
+            public function supports(Type $type, mixed $value): bool
+            {
+                return $type instanceof CollectionType;
+            }
+
+            public function convert(Type $type, mixed $value, MappingContext $context): never
+            {
+                throw new LogicException('A declared collection must use the built-in collection path.');
+            }
+        });
+
+        $holder = $mapper->map(['rows' => [[['name' => 'a']]]], NestedCollectionHolder::class);
+
+        self::assertInstanceOf(NestedCollectionHolder::class, $holder);
+        self::assertInstanceOf(Simple::class, $holder->rows[0][0]);
+        self::assertSame('a', $holder->rows[0][0]->name);
     }
 }

@@ -16,8 +16,6 @@ use MagicSunday\JsonMapper;
 use MagicSunday\JsonMapper\Collection\CollectionFactory;
 use MagicSunday\JsonMapper\Context\MappingContext;
 use MagicSunday\JsonMapper\Resolver\ClassResolver;
-use MagicSunday\JsonMapper\Value\Strategy\PassthroughValueConversionStrategy;
-use MagicSunday\JsonMapper\Value\ValueConverter;
 use MagicSunday\Test\Classes\Simple;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
@@ -49,7 +47,7 @@ final class CollectionFactoryTest extends TestCase
         $context = new MappingContext([]);
 
         self::assertNull(
-            $this->createFactory()->mapIterable(null, Type::object(Simple::class), $context),
+            $this->createFactory()->mapIterable(null, Type::object(Simple::class), $context, static fn (Type $type, mixed $value): mixed => $value),
         );
     }
 
@@ -62,7 +60,7 @@ final class CollectionFactoryTest extends TestCase
 
         self::assertSame(
             [],
-            $this->createFactory()->mapIterable(null, Type::object(Simple::class), $context),
+            $this->createFactory()->mapIterable(null, Type::object(Simple::class), $context, static fn (Type $type, mixed $value): mixed => $value),
         );
     }
 
@@ -79,7 +77,7 @@ final class CollectionFactoryTest extends TestCase
         $this->expectException(DomainException::class);
         $this->expectExceptionMessageMatches('/must define a class-string/');
 
-        $this->createFactory()->fromCollectionType($type, [], new MappingContext([]));
+        $this->createFactory()->fromCollectionType($type, [], new MappingContext([]), static fn (Type $type, mixed $value): mixed => $value);
     }
 
     /**
@@ -89,13 +87,7 @@ final class CollectionFactoryTest extends TestCase
      */
     private function createFactory(): CollectionFactory
     {
-        $valueConverter = new ValueConverter();
-        $valueConverter->addStrategy(new PassthroughValueConversionStrategy());
-
         return new CollectionFactory(
-            // The value-conversion facade the real mapper injects is a convertValue() closure; here
-            // it wraps a passthrough-only ValueConverter so the factory is exercised in isolation.
-            static fn (Type $type, mixed $value, MappingContext $context): mixed => $valueConverter->convert($type, $value, $context),
             new ClassResolver(),
             static fn (string $className, ?array $arguments): object => new $className(
                 ...($arguments ?? []),

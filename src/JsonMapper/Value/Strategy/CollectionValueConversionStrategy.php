@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace MagicSunday\JsonMapper\Value\Strategy;
 
 use ArrayAccess;
+use Closure;
 use MagicSunday\JsonMapper\Collection\CollectionDocBlockTypeResolver;
 use MagicSunday\JsonMapper\Collection\CollectionFactory;
 use MagicSunday\JsonMapper\Context\MappingContext;
@@ -37,11 +38,13 @@ final readonly class CollectionValueConversionStrategy implements ValueConversio
     /**
      * Creates the strategy with the provided collection factory.
      *
-     * @param CollectionFactory              $collectionFactory    Factory responsible for instantiating collections during conversion.
-     * @param CollectionDocBlockTypeResolver $docBlockTypeResolver Resolver reading the element type from a collection class annotation.
+     * @param CollectionFactory                           $collectionFactory    Factory responsible for instantiating collections during conversion.
+     * @param Closure(Type, mixed, MappingContext): mixed $convertValue         Mapper callback for each element.
+     * @param CollectionDocBlockTypeResolver              $docBlockTypeResolver Resolver reading the element type from a collection class annotation.
      */
     public function __construct(
         private CollectionFactory $collectionFactory,
+        private Closure $convertValue,
         private CollectionDocBlockTypeResolver $docBlockTypeResolver = new CollectionDocBlockTypeResolver(),
     ) {
     }
@@ -85,7 +88,7 @@ final readonly class CollectionValueConversionStrategy implements ValueConversio
     {
         $collectionType = $type instanceof CollectionType ? $type : $this->resolveFromClassAnnotation($type);
 
-        return $this->collectionFactory->fromCollectionType($collectionType, $value, $context);
+        return $this->collectionFactory->fromCollectionType($collectionType, $value, $context, $this->convertValue);
     }
 
     /**
