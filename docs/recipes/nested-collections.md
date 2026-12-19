@@ -124,6 +124,30 @@ can be iterated. `ArrayObject` and its subclasses satisfy both, and so does a ha
 A class that implements `Traversable` alone, without `ArrayAccess`, is not recognised as a container,
 so a plain property typed as it maps its own fields as an ordinary object.
 
+### Detecting invalid collection input in lenient mode
+
+Lenient `map()` returns the mapped value, not its error report. For collection inputs this means:
+
+| Input | Result from lenient `map()` |
+| --- | --- |
+| A non-null scalar at the root with a collection class | Throws `CollectionMappingException`, whether the element class is passed explicitly or inferred from the collection's annotation. |
+| A scalar for a non-nullable collection property | Returns the parent object with an empty collection in that property. |
+| A scalar for a nullable collection property | Skips the assignment. A property whose default is `null` stays `null`; an existing non-null default is kept. |
+| A JSON object at the root with a collection class but **no element class** argument | Treats the object as a map of entries. Keeps the keys and values of successfully mapped entries, and skips invalid entries. The result is empty if all entries fail. |
+
+The property paths keep as much of the parent object as can be mapped. The generic root path
+accepts objects on purpose because their keys can identify collection entries. In both paths,
+an empty result alone does not tell you whether the input was empty or had mapping failures.
+
+Use `mapWithReport()` and check `getReport()->hasErrors()` when that distinction matters. It returns
+the same partial values for these recoverable cases, along with errors at the invalid property or
+entry paths. A genuinely empty list does not produce a mapping error. A refused root scalar is
+instead returned as `null` with a root-level error. If your application requires a JSON list rather
+than an object of entries, validate the raw input shape before mapping.
+
+With both an explicit element class and a collection class, a root object is read as a single
+element instead. See the [API reference](../API.md#jsonmapper).
+
 ### Hand-rolled collections
 
 A container does not have to extend `ArrayObject`. A class that keeps its elements in a declared
