@@ -26,6 +26,7 @@ use MagicSunday\Test\Fixtures\Docs\NestedCollections\ZeroArgumentConstructorColl
 use MagicSunday\Test\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversNamespace;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TypeError;
 
@@ -131,42 +132,37 @@ final class HandRolledCollectionTest extends TestCase
         self::assertSame('php', $tags[0]->name);
     }
 
-    #[Test]
-    public function itFillsACollectionWhoseConstructorRequiresItsElements(): void
+    /**
+     * @return array<string, array{class-string<ConstructorFilledCollectionHolder|RequiredCtorCollectionHolder>}>
+     */
+    public static function constructorFilledHolderProvider(): array
     {
-        // The other fill lane: a collection that cannot be constructed empty takes its elements
-        // through the constructor, as every collection did before offsetSet population existed, so a
-        // required-elements constructor does not regress into an ArgumentCountError.
+        return [
+            'required constructor parameter' => [RequiredCtorCollectionHolder::class],
+            'optional constructor parameter' => [ConstructorFilledCollectionHolder::class],
+        ];
+    }
+
+    /**
+     * @param class-string<ConstructorFilledCollectionHolder|RequiredCtorCollectionHolder> $holderClass
+     */
+    #[Test]
+    #[DataProvider('constructorFilledHolderProvider')]
+    public function itUsesTheConstructorWheneverItDeclaresAnElementParameter(string $holderClass): void
+    {
+        // Both containers are filled through their array constructor, before considering the
+        // offsetSet lane. The optional-array constructor rejects that lane explicitly.
         $holder = $this->getJsonMapper()->map(
             $this->getJsonAsObject('{"tags": [{"name": "php"}, {"name": "json"}]}'),
-            RequiredCtorCollectionHolder::class,
+            $holderClass,
         );
 
-        self::assertInstanceOf(RequiredCtorCollectionHolder::class, $holder);
+        self::assertInstanceOf($holderClass, $holder);
 
         $tags = iterator_to_array($holder->tags);
 
         self::assertContainsOnlyInstancesOf(Tag::class, $tags);
         self::assertCount(2, $tags, 'Both entries reached the constructor-filled collection.');
-    }
-
-    #[Test]
-    public function itUsesTheConstructorWheneverItDeclaresAParameterNotOnlyWhenItRequiresOne(): void
-    {
-        // The fill decision keys on whether the constructor takes arguments at all, not on whether
-        // it requires them. An ArrayObject subclass with an OPTIONAL array constructor accepts the
-        // list that way and rejects offsetSet; routing it to the offsetSet lane - which a
-        // "no required arguments" rule would - raises its guard. It must take the constructor.
-        $holder = $this->getJsonMapper()->map(
-            $this->getJsonAsObject('{"tags": [{"name": "php"}, {"name": "json"}]}'),
-            ConstructorFilledCollectionHolder::class,
-        );
-
-        self::assertInstanceOf(ConstructorFilledCollectionHolder::class, $holder);
-
-        $tags = iterator_to_array($holder->tags);
-
-        self::assertCount(2, $tags, 'The collection was filled through its constructor, not offsetSet.');
     }
 
     #[Test]

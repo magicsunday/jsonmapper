@@ -35,6 +35,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 use function array_map;
+use function count;
 
 /**
  * Union candidate selection used to be decided by counting recorded errors. With error collection
@@ -309,104 +310,31 @@ final class UnionResolutionTest extends TestCase
     }
 
     #[Test]
-    public function itRaisesTheStrictFailureOfTheMatchedMemberWhenTheRunAborts(): void
+    #[DataProvider('errorCollectionProvider')]
+    public function itAbortsAtTheSamePropertyWithOrWithoutAUnion(bool $collect): void
     {
-        // map() raises on the first strict failure. A union member must not turn that into a
-        // silent success, nor into a raise naming a member that was merely tried first.
-        try {
-            $this->getJsonMapper(config: JsonMapperConfiguration::strict())->map(
-                ['dto' => []],
-                UnionTwoRequiredPropertiesHolder::class,
-            );
-
-            self::fail('A strict run that aborts has to raise the missing property.');
-        } catch (MissingPropertyException $exception) {
-            self::assertSame('$.dto.first', $exception->getPath());
-        }
-    }
-
-    #[Test]
-    public function itFilesTheRecordsOfTheMatchedMemberAtTheSamePathsAsAPlainProperty(): void
-    {
-        // An aborting run files the first missing property where it is and nothing more. A union must
-        // leave the same trail as a plain property, at the path of the property and not of the holder.
-        $paths = [];
+        $config        = JsonMapperConfiguration::strict()->withErrorCollection($collect);
+        $payload       = ['dto' => []];
+        $expectedPaths = $collect ? ['$.dto.first'] : [];
 
         foreach ([TwoRequiredPropertiesHolder::class, UnionTwoRequiredPropertiesHolder::class] as $class) {
-            $payload = ['dto' => []];
-            $context = new MappingContext($payload, JsonMapperConfiguration::strict()->toOptions());
+            $context = new MappingContext($payload, $config->toOptions());
 
             try {
-                $this->getJsonMapper(config: JsonMapperConfiguration::strict())
-                    ->map($payload, $class, context: $context);
+                $this->getJsonMapper(config: $config)->map($payload, $class, context: $context);
 
                 self::fail('A strict run that aborts has to raise the missing property.');
-            } catch (MissingPropertyException) {
-                $paths[$class] = array_map(
-                    static fn (MappingError $error): string => $error->getPath(),
-                    $context->getErrorRecords(),
+            } catch (MissingPropertyException $exception) {
+                self::assertSame('$.dto.first', $exception->getPath());
+                self::assertSame(count($expectedPaths), $context->getErrorCount());
+                self::assertSame(
+                    $expectedPaths,
+                    array_map(
+                        static fn (MappingError $error): string => $error->getPath(),
+                        $context->getErrorRecords(),
+                    ),
                 );
             }
-        }
-
-        self::assertSame(['$.dto.first'], $paths[TwoRequiredPropertiesHolder::class]);
-        self::assertSame(
-            $paths[TwoRequiredPropertiesHolder::class],
-            $paths[UnionTwoRequiredPropertiesHolder::class],
-        );
-    }
-
-    #[Test]
-    public function itLeavesNoRecordInTheContextWhenAnAbortingRunCollectsNothing(): void
-    {
-        // The plain property is the reference: it leaves nothing behind when collection is off.
-        $counts = [];
-
-        foreach ([TwoRequiredPropertiesHolder::class, UnionTwoRequiredPropertiesHolder::class] as $class) {
-            $config  = JsonMapperConfiguration::strict()->withErrorCollection(false);
-            $context = new MappingContext(['dto' => []], $config->toOptions());
-
-            try {
-                $this->getJsonMapper(config: $config)->map(['dto' => []], $class, context: $context);
-
-                self::fail('A strict run that aborts has to raise the missing property.');
-            } catch (MissingPropertyException) {
-                $counts[$class] = $context->getErrorCount();
-            }
-        }
-
-        self::assertSame(0, $counts[TwoRequiredPropertiesHolder::class]);
-        self::assertSame(0, $counts[UnionTwoRequiredPropertiesHolder::class]);
-    }
-
-    #[Test]
-    public function itRaisesTheStrictFailureOfTheMatchedMemberEvenWhenNothingIsCollected(): void
-    {
-        // Strict mode aborts on the first failure whether or not failures are kept, so switching
-        // collection off must not turn the raise into a silent success. The plain property is the
-        // reference: it raises under the same configuration.
-        $config = JsonMapperConfiguration::strict()->withErrorCollection(false);
-
-        try {
-            $this->getJsonMapper(config: $config)->map(
-                ['dto' => []],
-                TwoRequiredPropertiesHolder::class,
-            );
-
-            self::fail('The plain property is expected to raise.');
-        } catch (MissingPropertyException $plain) {
-            self::assertSame('$.dto.first', $plain->getPath());
-        }
-
-        try {
-            $this->getJsonMapper(config: $config)->map(
-                ['dto' => []],
-                UnionTwoRequiredPropertiesHolder::class,
-            );
-
-            self::fail('The union has to raise as well.');
-        } catch (MissingPropertyException $union) {
-            self::assertSame($plain->getPath(), $union->getPath());
         }
     }
 
