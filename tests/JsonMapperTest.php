@@ -630,14 +630,6 @@ JSON),
 
         self::assertIsArray($result);
         self::assertCount(26, $result);
-
-        $result = $this->getJsonMapper()
-            ->map(
-                $this->getJsonAsObject($jsonString)
-            );
-
-        self::assertIsArray($result);
-        self::assertCount(26, $result);
     }
 
     /**

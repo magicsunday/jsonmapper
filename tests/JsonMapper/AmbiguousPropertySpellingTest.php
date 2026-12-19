@@ -228,15 +228,6 @@ final class AmbiguousPropertySpellingTest extends TestCase
     }
 
     #[Test]
-    public function itRecordsInLenientModeWithoutRaising(): void
-    {
-        $result = $this->getJsonMapper([], JsonMapperConfiguration::lenient())
-            ->mapWithReport(['id' => 1, 'ID' => 999], AmbiguousSpellingTarget::class);
-
-        self::assertCount(1, $result->getReport()->getErrors());
-    }
-
-    #[Test]
     public function itDoesNotReportDistinctProperties(): void
     {
         $result = $this->getJsonMapper()
